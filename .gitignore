@@ -1,0 +1,8 @@
+target/
+*.log
+cov_output/
+*.gcda
+*.gcno
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,22 @@
+[package]
+  cjc-version = "1.1.0"
+  name = "xslt_processor"
+  organization = ""
+  description = "Pure Cangjie XML, XPath and XSLT processor"
+  version = "0.1.0"
+  authors = ["whyself"]
+  repository = "https://github.com/whyself/xslt-processor-cj"
+  homepage = "https://github.com/whyself/xslt-processor-cj"
+  documentation = "https://github.com/whyself/xslt-processor-cj#readme"
+  tag = ["xslt", "xpath", "xml"]
+  category = ["Data Analysis", "Utility"]
+  license = ["LGPL-3.0-only"]
+  include = ["src", "LICENSE", "NOTICE", "CHANGELOG.md", "CONTRIBUTING.md"]
+  exclude = ["src/*_test.cj", "src/cjlint_file_exclude.cfg"]
+  target-dir = ""
+  script-dir = ""
+  output-type = "static"
+  override-compile-option = ""
+  link-option = ""
+  package-configuration = {}
+  compile-option = "-Woff unused"

@@ -1,0 +1,20 @@
+xslt-processor-cj
+Copyright (c) 2026 xslt-processor-cj contributors
+
+This project is an independent Cangjie port derived from the behavior and
+implementation of DesignLiquido/xslt-processor version 3.3.1, upstream commit:
+
+    https://github.com/DesignLiquido/xslt-processor/commit/9aaceffc427ad4d552904c6f81a7ae88204c4b97
+
+The upstream source identifies the following copyright holders:
+
+    Copyright 2023-2024 Design Liquido
+    Copyright 2018 Johannes Wilm
+    Copyright 2005-2006 Google Inc.
+
+The Cangjie port changes the language, public entry points, data models,
+package structure, resource-loading boundary, and test harness while preserving
+the compatible behavior of the stated upstream version.
+
+This project and the upstream-derived portions are distributed under the GNU
+Lesser General Public License version 3.0. See LICENSE for the full text.

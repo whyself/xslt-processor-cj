@@ -131,43 +131,43 @@ public func analyzeStylesheetDocument(document: XmlDocument): Stylesheet {
         let nameExpr: ?String = node.getAttribute("name")
         let df = XsltDecimalFormat(name: nameExpr)
         match (node.getAttribute("decimal-separator")) {
-            case Some(v) => df.decimalSeparator = v
+            case Some(v) => df.decimalSeparator = Some(v)
             case None => ()
         }
         match (node.getAttribute("grouping-separator")) {
-            case Some(v) => df.groupingSeparator = v
+            case Some(v) => df.groupingSeparator = Some(v)
             case None => ()
         }
         match (node.getAttribute("infinity")) {
-            case Some(v) => df.infinity = v
+            case Some(v) => df.infinity = Some(v)
             case None => ()
         }
         match (node.getAttribute("minus-sign")) {
-            case Some(v) => df.minusSign = v
+            case Some(v) => df.minusSign = Some(v)
             case None => ()
         }
         match (node.getAttribute("NaN")) {
-            case Some(v) => df.nan = v
+            case Some(v) => df.nan = Some(v)
             case None => ()
         }
         match (node.getAttribute("percent")) {
-            case Some(v) => df.percent = v
+            case Some(v) => df.percent = Some(v)
             case None => ()
         }
         match (node.getAttribute("per-mille")) {
-            case Some(v) => df.perMille = v
+            case Some(v) => df.perMille = Some(v)
             case None => ()
         }
         match (node.getAttribute("zero-digit")) {
-            case Some(v) => df.zeroDigit = v
+            case Some(v) => df.zeroDigit = Some(v)
             case None => ()
         }
         match (node.getAttribute("digit")) {
-            case Some(v) => df.digit = v
+            case Some(v) => df.digit = Some(v)
             case None => ()
         }
         match (node.getAttribute("pattern-separator")) {
-            case Some(v) => df.patternSeparator = v
+            case Some(v) => df.patternSeparator = Some(v)
             case None => ()
         }
         stylesheet.decimalFormats.add(df)

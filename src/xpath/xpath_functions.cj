@@ -618,14 +618,18 @@ public func xpathCallScalarFunction(name: String, arguments: Array<XPathValue>, 
 }
 
 /**
- * 按默认的 XSLT 十进制符号执行 format-number()。
+ * 使用 XPath 上下文中的有效默认 decimal-format 执行 format-number()。
  *
- * 命名 decimal-format 需要由后续 XSLT 执行层把配置加入求值上下文；当前
- * XPath 上下文没有该配置，因此统一入口会明确拒绝非空的第三参数。
+ * 与上游 3.3.1 的正常功能范围一致，当前只使用默认格式；非空第三参数
+ * 仍由统一入口明确拒绝，不实现命名 decimal-format 查找。
  */
-public func xpathFormatNumber(number: Float64, pattern: String): String {
+public func xpathFormatNumber(
+    number: Float64,
+    pattern: String,
+    settings!: XPathDecimalFormatSettings = XPathDecimalFormatSettings()
+): String {
     if (number.isNaN()) {
-        return "NaN"
+        return settings.nan
     }
     if (number.isInf()) {
         if (number > 0.0) {
@@ -825,7 +829,7 @@ public func xpathFormatNumber(number: Float64, pattern: String): String {
         var i = intStr.size - 1
         while (i >= 0) {
             if (count > 0 && count % 3 == 0) {
-                result = "," + result
+                result = settings.groupingSeparator + result
             }
             result = Rune(intStr[i]).toString() + result
             count++
@@ -840,7 +844,7 @@ public func xpathFormatNumber(number: Float64, pattern: String): String {
     }
     sb.append(intStr)
     if (fracStr != "") {
-        sb.append(r'.')
+        sb.append(settings.decimalSeparator)
         sb.append(fracStr)
     }
     for (r in suffix) {
@@ -883,7 +887,11 @@ public func callXPathFunction(name: String, arguments: Array<XPathValue>, contex
             ""
         }
         if (third == "") {
-            return StringValue(xpathFormatNumber(arguments[0].numberValue(), arguments[1].stringValue()))
+            return StringValue(xpathFormatNumber(
+                arguments[0].numberValue(),
+                arguments[1].stringValue(),
+                settings: context.decimalFormatSettings
+            ))
         } else {
             throw IllegalArgumentException("Unknown XPath decimal format: ${third}.")
         }

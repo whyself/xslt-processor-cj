@@ -16,6 +16,57 @@ public func xsltCreateExpressionContext(input: XmlDocument, namespaces: Array<St
     return context
 }
 
+/** 按声明顺序合并未命名的默认 xsl:decimal-format。 */
+private func resolveDefaultDecimalFormat(stylesheet: Stylesheet): XPathDecimalFormatSettings {
+    let settings = XPathDecimalFormatSettings()
+    for (declaration in stylesheet.decimalFormats) {
+        if (declaration.name.isSome()) {
+            continue
+        }
+        match (declaration.decimalSeparator) {
+            case Some(value) => settings.decimalSeparator = value
+            case None => ()
+        }
+        match (declaration.groupingSeparator) {
+            case Some(value) => settings.groupingSeparator = value
+            case None => ()
+        }
+        match (declaration.infinity) {
+            case Some(value) => settings.infinity = value
+            case None => ()
+        }
+        match (declaration.minusSign) {
+            case Some(value) => settings.minusSign = value
+            case None => ()
+        }
+        match (declaration.nan) {
+            case Some(value) => settings.nan = value
+            case None => ()
+        }
+        match (declaration.percent) {
+            case Some(value) => settings.percent = value
+            case None => ()
+        }
+        match (declaration.perMille) {
+            case Some(value) => settings.perMille = value
+            case None => ()
+        }
+        match (declaration.zeroDigit) {
+            case Some(value) => settings.zeroDigit = value
+            case None => ()
+        }
+        match (declaration.digit) {
+            case Some(value) => settings.digit = value
+            case None => ()
+        }
+        match (declaration.patternSeparator) {
+            case Some(value) => settings.patternSeparator = value
+            case None => ()
+        }
+    }
+    settings
+}
+
 /** include/import 必须在进入转换引擎前由资源层展开。 */
 public func xsltValidateTransformReferences(stylesheet: Stylesheet): Unit {
     if (!stylesheet.references.isEmpty()) {
@@ -67,6 +118,7 @@ public func xsltTransformDocument(input: XmlDocument, stylesheet: Stylesheet, pa
 
     let expressionContext = xsltCreateExpressionContext(input, stylesheet.namespaces.toArray(), parameters)
     expressionContext.xsltVersion = stylesheet.version
+    expressionContext.decimalFormatSettings = resolveDefaultDecimalFormat(stylesheet)
     for (entry in stylesheet.preparedKeyEntries) {
         expressionContext.registerKey(entry.name, entry.value, entry.node)
     }

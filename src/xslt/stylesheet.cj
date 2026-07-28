@@ -145,19 +145,19 @@ public class StylesheetReference {
     }
 }
 
-/** format-number() 使用的 xsl:decimal-format 配置。 */
+/** 一条 xsl:decimal-format 声明；None 表示对应属性未出现。 */
 public class XsltDecimalFormat {
     public let name: ?String
-    public var decimalSeparator: String = "."
-    public var groupingSeparator: String = ","
-    public var infinity: String = "Infinity"
-    public var minusSign: String = "-"
-    public var nan: String = "NaN"
-    public var percent: String = "%"
-    public var perMille: String = "‰"
-    public var zeroDigit: String = "0"
-    public var digit: String = "#"
-    public var patternSeparator: String = ";"
+    public var decimalSeparator: ?String = None
+    public var groupingSeparator: ?String = None
+    public var infinity: ?String = None
+    public var minusSign: ?String = None
+    public var nan: ?String = None
+    public var percent: ?String = None
+    public var perMille: ?String = None
+    public var zeroDigit: ?String = None
+    public var digit: ?String = None
+    public var patternSeparator: ?String = None
 
     public init(name!: ?String = None) {
         this.name = name

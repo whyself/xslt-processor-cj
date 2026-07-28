@@ -87,13 +87,18 @@ let output = processXsltWithResources(
 
 - XML 1.0/1.1 名称、实体、DOM、解析和序列化；
 - XPath 路径、轴、谓词、变量、运算符、节点集合和常用函数；
-- 模板匹配、变量、参数、排序、key、include 和 import；
+- 模板匹配、变量、参数、排序、key、include、import 和默认 `xsl:decimal-format`；
 - `apply-templates`、`call-template`、`value-of`、`copy`、`copy-of`、
   `element`、`attribute`、`if`、`choose`、`for-each` 等指令；
 - XML、HTML 和 Text 输出。
 
 本库不是完整的 W3C XSLT 实现。`apply-imports`、`attribute-set`、`message`、
 `number`、`processing-instruction` 等尚不支持，使用时会明确报错。
+
+当前只支持未命名的默认 `xsl:decimal-format`。命名 `decimal-format` 尚不支持；
+`format-number()` 的第三个参数非空时会抛出 `IllegalArgumentException`，例如
+`format-number(1234.5, '#,##0.00', 'euro')` 会报告
+`Unknown XPath decimal format: euro.`，不会静默忽略该参数。
 
 ## Build and test
 
@@ -105,7 +110,7 @@ cjpm test --no-progress
 ```
 
 测试源码按 CJPM 约定使用 `*_test.cj` 后缀并与被测包放在同一源码目录；
-`testdata/` 保存测试运行时读取的 XSLT 文件。当前共 88 项测试：80 项通过、
+`testdata/` 保存测试运行时读取的 XSLT 文件。当前共 98 项测试：90 项通过、
 8 项跳过、0 项失败。
 
 ## License

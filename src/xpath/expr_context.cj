@@ -85,6 +85,9 @@ public class ExprContext {
     /** XSLT 2.0/3.0 扩展函数据此检查样式表版本。 */
     public var xsltVersion: String = "1.0"
 
+    /** format-number() 使用的有效默认 decimal-format。 */
+    public var decimalFormatSettings: XPathDecimalFormatSettings = XPathDecimalFormatSettings()
+
     private let variables = HashMap<String, XPathValue>()
     private let namespaces = HashMap<String, String>()
     private let keys = HashMap<String, XPathKeyIndex>()
@@ -249,6 +252,7 @@ public class ExprContext {
         result.caseInsensitive = caseInsensitive
         result.ignoreEmptyAttributes = ignoreEmptyAttributes
         result.xsltVersion = xsltVersion
+        result.decimalFormatSettings = decimalFormatSettings.copy()
         result
     }
 
@@ -266,6 +270,7 @@ public class ExprContext {
         target.caseInsensitive = caseInsensitive
         target.ignoreEmptyAttributes = ignoreEmptyAttributes
         target.xsltVersion = xsltVersion
+        target.decimalFormatSettings = decimalFormatSettings.copy()
     }
 }
 

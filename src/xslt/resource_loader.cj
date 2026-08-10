@@ -53,9 +53,7 @@ private func mergeStylesheetNamespaces(destination: XmlNode, source: XmlNode): U
 private func loadedStylesheetRoot(document: XmlDocument, href: String): XmlNode {
     match (document.documentElement()) {
         case Some(root) =>
-            if (isXsltResourceElement(root, "stylesheet")) {
-                root
-            } else if (isXsltResourceElement(root, "transform")) {
+            if (isXsltResourceElement(root, "stylesheet") || isXsltResourceElement(root, "transform")) {
                 root
             } else {
                 throw IllegalArgumentException("Loaded resource is not an XSLT stylesheet: ${href}.")
@@ -142,7 +140,7 @@ private func cloneStylesheetDocument(document: XmlDocument): XmlDocument {
  *
  * readResource 接收未经组合或改写的原始 href，并返回对应的 XSLT 文本。
  */
-public func expandStylesheetResources(
+func expandStylesheetResources(
     document: XmlDocument,
     readResource: (String) -> String
 ): XmlDocument {
@@ -151,7 +149,7 @@ public func expandStylesheetResources(
     copied
 }
 
-/** 展开外部样式表并建立规则表。 */
+/** 按 xslt-processor 3.3.1 的 href 读取方式展开外部样式表并建立规则表。 */
 public func loadStylesheet(
     source: String,
     readResource: (String) -> String

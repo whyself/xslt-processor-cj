@@ -3,9 +3,9 @@ package xslt_processor.xslt
 import std.collection.*
 import xslt_processor.xml.*
 import xslt_processor.xpath.*
+
 /** 为一次转换建立 XPath 根上下文，并安装命名空间和外部参数。 */
-public func xsltCreateExpressionContext(input: XmlDocument, namespaces: Array<StylesheetNamespace>,
-    parameters: Array<(String, XPathValue)>): ExprContext {
+public func xsltCreateExpressionContext(input: XmlDocument, namespaces: Array<StylesheetNamespace>, parameters: Array<(String, XPathValue)>): ExprContext {
     let context = ExprContext([input], root: Some(input))
     for (ns in namespaces) {
         context.setNamespace(ns.prefix, ns.uri)
@@ -68,13 +68,13 @@ private func resolveDefaultDecimalFormat(stylesheet: Stylesheet): XPathDecimalFo
 }
 
 /** include/import 必须在进入转换引擎前由资源层展开。 */
-public func xsltValidateTransformReferences(stylesheet: Stylesheet): Unit {
+func xsltValidateTransformReferences(stylesheet: Stylesheet): Unit {
     if (!stylesheet.references.isEmpty()) {
         throw IllegalStateException("External stylesheet references must be loaded before transform.")
     }
 }
 
-/** 为当前输入文档建立 xsl:key 索引。 */
+/** 在进入 AI 组合函数前，把 xsl:key 声明展开为本次输入文档的索引项。 */
 public func prepareXsltKeyEntries(input: XmlDocument, stylesheet: Stylesheet): Unit {
     if (stylesheet.keys.isEmpty()) {
         return
@@ -108,44 +108,45 @@ public func prepareXsltKeyEntries(input: XmlDocument, stylesheet: Stylesheet): U
     }
 }
 
+/** 隔离 XSLT 组合测试与 XPath AI target 的传递评估依赖。 */
+func xsltEvaluateExpression(expression: XPathExpression, context: ExprContext): XPathValue {
+    evaluateXPath(expression, context)
+}
+
 /**
- * 使用已分析的样式表转换输入文档。
+ * 组合已迁移的 Context、模板解析函数和指令调度函数，完成一次结果树转换。
+ *
+ * 本函数不重复实现 XPath、模板匹配或指令语义。
  */
 public func xsltTransformDocument(input: XmlDocument, stylesheet: Stylesheet, parameters: Array<(String, XPathValue)>): XmlDocument {
     xsltValidateTransformReferences(stylesheet)
-
     let output = XmlDocument()
-
     let expressionContext = xsltCreateExpressionContext(input, stylesheet.namespaces.toArray(), parameters)
     expressionContext.xsltVersion = stylesheet.version
     expressionContext.decimalFormatSettings = resolveDefaultDecimalFormat(stylesheet)
     for (entry in stylesheet.preparedKeyEntries) {
         expressionContext.registerKey(entry.name, entry.value, entry.node)
     }
-
     let context = XsltContext(stylesheet, expressionContext, output)
-
     for (binding in stylesheet.globalBindings) {
         executeXsltNode(binding.sourceNode, context)
     }
-
     match (resolveFirstMatchedTemplate(input, stylesheet, context)) {
         case Some(template) =>
-            // 模板上下文使用 match 表达式选中的节点，而不是发起调度的文档节点。
             match (template.matchPattern) {
-                case Some(pattern) => match (evaluateXPath(pattern, expressionContext)) {
-                    case XPathValue.NodeSetValue(nodes) =>
-                        if (!nodes.isEmpty()) {
-                            expressionContext.nodeList = nodes
-                            expressionContext.position = 0
-                        }
-                    case _ => ()
-                }
+                case Some(pattern) =>
+                    match (xsltEvaluateExpression(pattern, expressionContext)) {
+                        case XPathValue.NodeSetValue(nodes) =>
+                            if (!nodes.isEmpty()) {
+                                expressionContext.nodeList = nodes
+                                expressionContext.position = 0
+                            }
+                        case _ => ()
+                    }
                 case None => ()
             }
             executeXsltTemplate(template, context)
         case None => ()
     }
-
     output
 }

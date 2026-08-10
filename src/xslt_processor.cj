@@ -5,7 +5,7 @@ import xslt_processor.xpath.*
 import xslt_processor.xslt.*
 
 private func serializeXsltResult(document: XmlDocument, stylesheet: Stylesheet): String {
-    // 转换结果只包含文档内容，不输出 XML 声明。
+    // 3.3.1 的 xsltProcess 使用 xmlTransformedText，始终不写 XML 声明。
     stylesheet.output.omitXmlDeclaration = true
     let serializer = XmlSerializer(options: stylesheet.output)
     match (stylesheet.output.method) {

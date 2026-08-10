@@ -3,6 +3,7 @@ package xslt_processor.xpath
 import std.collection.*
 import std.convert.*
 import xslt_processor.xml.*
+
 /** XPath 文本经过扫描后得到的记号类型。 */
 public enum XPathTokenType <: Equatable<XPathTokenType> {
     | Name
@@ -92,7 +93,7 @@ public enum XPathBinaryOperator {
 public class XPathStep {
     public let axis: XPathAxis
     public let nodeTest: XPathNodeTest
-    public let predicates: ArrayList<XPathExpression> = ArrayList<XPathExpression>()
+    public let predicates = ArrayList<XPathExpression>()
 
     public init(axis: XPathAxis, nodeTest: XPathNodeTest) {
         this.axis = axis
@@ -150,7 +151,7 @@ private func xpathPredicateHasPositionalSelector(expression: XPathExpression, re
 }
 
 /** 判断路径步骤是否包含位置谓词。 */
-public func xpathStepHasPositionalPredicate(step: XPathStep): Bool {
+func xpathStepHasPositionalPredicate(step: XPathStep): Bool {
     for (predicate in step.predicates) {
         if (xpathPredicateHasPositionalSelector(predicate, false)) {
             return true
@@ -160,7 +161,7 @@ public func xpathStepHasPositionalPredicate(step: XPathStep): Bool {
 }
 
 /** 判断路径表达式的任一步是否包含位置选择器。 */
-public func xpathHasPositionalPredicate(expression: XPathExpression): Bool {
+func xpathHasPositionalPredicate(expression: XPathExpression): Bool {
     match (expression) {
         case LocationPath(_, steps) =>
             for (step in steps) {
@@ -205,338 +206,151 @@ public class XPathStepHead {
  * 本身又可能是一段 XPath 表达式。
  */
 public func xpathParseStepHead(tokens: Array<XPathToken>, index: Int64): XPathStepHead {
-    let token = tokens[index]
-    // 处理开头的符号：. .. * @
-    if (token.tokenType == XPathTokenType.Symbol) {
-        if (token.text == ".") {
-            return XPathStepHead(XPathStep(XPathAxis.Self, AnyNode), index + 1)
-        }
-        if (token.text == "..") {
-            return XPathStepHead(XPathStep(XPathAxis.Parent, AnyNode), index + 1)
-        }
-        if (token.text == "*") {
-            return XPathStepHead(XPathStep(XPathAxis.Child, AnyName), index + 1)
-        }
-        if (token.text == "@") {
-            let axis = XPathAxis.Attribute
-            let nodeStart = index + 1
-            let current = tokens[nodeStart]
-            // 节点测试：* / 函数测试 / x:* / 限定名 / 简单名称
-            if (current.tokenType == XPathTokenType.Symbol && current.text == "*") {
-                return XPathStepHead(XPathStep(axis, AnyName), nodeStart + 1)
-            }
-            if (current.tokenType == XPathTokenType.Name) {
-                if (current.text == "node" || current.text == "text" || current.text == "comment" || current.text ==
-                    "processing-instruction") {
-                    // 必须有 ( )
-                    if (nodeStart + 1 >= tokens.size) {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                    }
-                    let open = tokens[nodeStart + 1]
-                    if (open.tokenType != XPathTokenType.Symbol || open.text != "(") {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${open.offset}.")
-                    }
-                    if (current.text == "node") {
-                        if (nodeStart + 2 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let close = tokens[nodeStart + 2]
-                        if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                        }
-                        return XPathStepHead(XPathStep(axis, AnyNode), nodeStart + 3)
-                    }
-                    if (current.text == "text") {
-                        if (nodeStart + 2 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let close = tokens[nodeStart + 2]
-                        if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                        }
-                        return XPathStepHead(XPathStep(axis, Text), nodeStart + 3)
-                    }
-                    if (current.text == "comment") {
-                        if (nodeStart + 2 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let close = tokens[nodeStart + 2]
-                        if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                        }
-                        return XPathStepHead(XPathStep(axis, Comment), nodeStart + 3)
-                    }
-                    if (current.text == "processing-instruction") {
-                        if (nodeStart + 2 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let nextOrClose = tokens[nodeStart + 2]
-                        if (nextOrClose.tokenType == XPathTokenType.Symbol && nextOrClose.text == ")") {
-                            return XPathStepHead(XPathStep(axis, ProcessingInstruction(None)), nodeStart + 3)
-                        }
-                        if (nextOrClose.tokenType == XPathTokenType.StringLiteral) {
-                            if (nodeStart + 3 >= tokens.size) {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                            }
-                            let close = tokens[nodeStart + 3]
-                            if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                            }
-                            return XPathStepHead(XPathStep(axis, ProcessingInstruction(Some(nextOrClose.text))),
-                                nodeStart + 4)
-                        }
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${nextOrClose.offset}.")
-                    }
-                }
-                // x:*
-                if (nodeStart + 2 < tokens.size) {
-                    let next1 = tokens[nodeStart + 1]
-                    let next2 = tokens[nodeStart + 2]
-                    if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                        .Symbol && next2.text == "*") {
-                        return XPathStepHead(XPathStep(axis, NamespacePrefix(current.text)), nodeStart + 3)
-                    }
-                }
-                // 限定名 prefix:local
-                if (nodeStart + 2 < tokens.size) {
-                    let next1 = tokens[nodeStart + 1]
-                    let next2 = tokens[nodeStart + 2]
-                    if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                        .Name) {
-                        return XPathStepHead(XPathStep(axis, Name(current.text + ":" + next2.text)), nodeStart + 3)
-                    }
-                }
-                // 简单名称
-                return XPathStepHead(XPathStep(axis, Name(current.text)), nodeStart + 1)
-            }
-            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-        }
-        throw IllegalArgumentException("Invalid XPath expression at offset ${token.offset}.")
+    var axis = XPathAxis.Child
+    var idx = index
+
+    if (idx >= tokens.size) {
+        throw IllegalArgumentException("Invalid XPath expression at offset ${tokens[tokens.size - 1].offset}.")
     }
-    // Name 开头
-    if (token.tokenType == XPathTokenType.Name) {
-        // 检查 name::
-        if (index + 1 < tokens.size) {
-            let next = tokens[index + 1]
-            if (next.tokenType == XPathTokenType.Symbol && next.text == "::") {
-                let axisText = token.text
-                var axis: XPathAxis
-                if (axisText == "ancestor") {
-                    axis = XPathAxis.Ancestor
-                } else if (axisText == "ancestor-or-self") {
-                    axis = XPathAxis.AncestorOrSelf
-                } else if (axisText == "attribute") {
-                    axis = XPathAxis.Attribute
-                } else if (axisText == "child") {
-                    axis = XPathAxis.Child
-                } else if (axisText == "descendant") {
-                    axis = XPathAxis.Descendant
-                } else if (axisText == "descendant-or-self") {
-                    axis = XPathAxis.DescendantOrSelf
-                } else if (axisText == "following") {
-                    axis = XPathAxis.Following
-                } else if (axisText == "following-sibling") {
-                    axis = XPathAxis.FollowingSibling
-                } else if (axisText == "namespace") {
-                    axis = XPathAxis.Namespace
-                } else if (axisText == "parent") {
-                    axis = XPathAxis.Parent
-                } else if (axisText == "preceding") {
-                    axis = XPathAxis.Preceding
-                } else if (axisText == "preceding-sibling") {
-                    axis = XPathAxis.PrecedingSibling
-                } else if (axisText == "self") {
-                    axis = XPathAxis.Self
-                } else {
-                    throw IllegalArgumentException("Invalid XPath expression at offset ${token.offset}.")
-                }
-                let nodeStart = index + 2
-                let current = tokens[nodeStart]
-                // 节点测试
-                if (current.tokenType == XPathTokenType.Symbol && current.text == "*") {
-                    return XPathStepHead(XPathStep(axis, AnyName), nodeStart + 1)
-                }
-                if (current.tokenType == XPathTokenType.Name) {
-                    if (current.text == "node" || current.text == "text" || current.text == "comment" || current.text ==
-                        "processing-instruction") {
-                        if (nodeStart + 1 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let open = tokens[nodeStart + 1]
-                        if (open.tokenType != XPathTokenType.Symbol || open.text != "(") {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${open.offset}.")
-                        }
-                        if (current.text == "node") {
-                            if (nodeStart + 2 >= tokens.size) {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                            }
-                            let close = tokens[nodeStart + 2]
-                            if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                            }
-                            return XPathStepHead(XPathStep(axis, AnyNode), nodeStart + 3)
-                        }
-                        if (current.text == "text") {
-                            if (nodeStart + 2 >= tokens.size) {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                            }
-                            let close = tokens[nodeStart + 2]
-                            if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                            }
-                            return XPathStepHead(XPathStep(axis, Text), nodeStart + 3)
-                        }
-                        if (current.text == "comment") {
-                            if (nodeStart + 2 >= tokens.size) {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                            }
-                            let close = tokens[nodeStart + 2]
-                            if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                            }
-                            return XPathStepHead(XPathStep(axis, Comment), nodeStart + 3)
-                        }
-                        if (current.text == "processing-instruction") {
-                            if (nodeStart + 2 >= tokens.size) {
-                                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                            }
-                            let nextOrClose = tokens[nodeStart + 2]
-                            if (nextOrClose.tokenType == XPathTokenType.Symbol && nextOrClose.text == ")") {
-                                return XPathStepHead(XPathStep(axis, ProcessingInstruction(None)), nodeStart + 3)
-                            }
-                            if (nextOrClose.tokenType == XPathTokenType.StringLiteral) {
-                                if (nodeStart + 3 >= tokens.size) {
-                                    throw IllegalArgumentException(
-                                        "Invalid XPath expression at offset ${current.offset}.")
-                                }
-                                let close = tokens[nodeStart + 3]
-                                if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                                    throw IllegalArgumentException(
-                                        "Invalid XPath expression at offset ${close.offset}.")
-                                }
-                                return XPathStepHead(XPathStep(axis, ProcessingInstruction(Some(nextOrClose.text))),
-                                    nodeStart + 4)
-                            }
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${nextOrClose.offset}.")
-                        }
-                    }
-                    // x:*
-                    if (nodeStart + 2 < tokens.size) {
-                        let next1 = tokens[nodeStart + 1]
-                        let next2 = tokens[nodeStart + 2]
-                        if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                            .Symbol && next2.text == "*") {
-                            return XPathStepHead(XPathStep(axis, NamespacePrefix(current.text)), nodeStart + 3)
-                        }
-                    }
-                    // prefix:local
-                    if (nodeStart + 2 < tokens.size) {
-                        let next1 = tokens[nodeStart + 1]
-                        let next2 = tokens[nodeStart + 2]
-                        if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                            .Name) {
-                            return XPathStepHead(XPathStep(axis, Name(current.text + ":" + next2.text)), nodeStart + 3)
-                        }
-                    }
-                    // 简单名称
-                    return XPathStepHead(XPathStep(axis, Name(current.text)), nodeStart + 1)
-                }
-                throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-            }
+
+    let first = tokens[idx]
+    if (first.tokenType == XPathTokenType.Symbol) {
+        if (first.text == "*") {
+            return XPathStepHead(XPathStep(XPathAxis.Child, XPathNodeTest.AnyName), idx + 1)
         }
-        // 没有 ::，默认 Child 轴
-        let axis = XPathAxis.Child
-        let nodeStart = index
-        let current = tokens[nodeStart]
-        if (current.tokenType == XPathTokenType.Symbol && current.text == "*") {
-            return XPathStepHead(XPathStep(axis, AnyName), nodeStart + 1)
+        if (first.text == ".") {
+            return XPathStepHead(XPathStep(XPathAxis.Self, XPathNodeTest.AnyNode), idx + 1)
         }
-        if (current.tokenType == XPathTokenType.Name) {
-            if (current.text == "node" || current.text == "text" || current.text == "comment" || current.text ==
-                "processing-instruction") {
-                if (nodeStart + 1 >= tokens.size) {
-                    throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                }
-                let open = tokens[nodeStart + 1]
-                if (open.tokenType != XPathTokenType.Symbol || open.text != "(") {
-                    throw IllegalArgumentException("Invalid XPath expression at offset ${open.offset}.")
-                }
-                if (current.text == "node") {
-                    if (nodeStart + 2 >= tokens.size) {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                    }
-                    let close = tokens[nodeStart + 2]
-                    if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                    }
-                    return XPathStepHead(XPathStep(axis, AnyNode), nodeStart + 3)
-                }
-                if (current.text == "text") {
-                    if (nodeStart + 2 >= tokens.size) {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                    }
-                    let close = tokens[nodeStart + 2]
-                    if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                    }
-                    return XPathStepHead(XPathStep(axis, Text), nodeStart + 3)
-                }
-                if (current.text == "comment") {
-                    if (nodeStart + 2 >= tokens.size) {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                    }
-                    let close = tokens[nodeStart + 2]
-                    if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                    }
-                    return XPathStepHead(XPathStep(axis, Comment), nodeStart + 3)
-                }
-                if (current.text == "processing-instruction") {
-                    if (nodeStart + 2 >= tokens.size) {
-                        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                    }
-                    let nextOrClose = tokens[nodeStart + 2]
-                    if (nextOrClose.tokenType == XPathTokenType.Symbol && nextOrClose.text == ")") {
-                        return XPathStepHead(XPathStep(axis, ProcessingInstruction(None)), nodeStart + 3)
-                    }
-                    if (nextOrClose.tokenType == XPathTokenType.StringLiteral) {
-                        if (nodeStart + 3 >= tokens.size) {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
-                        }
-                        let close = tokens[nodeStart + 3]
-                        if (close.tokenType != XPathTokenType.Symbol || close.text != ")") {
-                            throw IllegalArgumentException("Invalid XPath expression at offset ${close.offset}.")
-                        }
-                        return XPathStepHead(XPathStep(axis, ProcessingInstruction(Some(nextOrClose.text))),
-                            nodeStart + 4)
-                    }
-                    throw IllegalArgumentException("Invalid XPath expression at offset ${nextOrClose.offset}.")
-                }
-            }
-            // x:*
-            if (nodeStart + 2 < tokens.size) {
-                let next1 = tokens[nodeStart + 1]
-                let next2 = tokens[nodeStart + 2]
-                if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                    .Symbol && next2.text == "*") {
-                    return XPathStepHead(XPathStep(axis, NamespacePrefix(current.text)), nodeStart + 3)
-                }
-            }
-            // prefix:local
-            if (nodeStart + 2 < tokens.size) {
-                let next1 = tokens[nodeStart + 1]
-                let next2 = tokens[nodeStart + 2]
-                if (next1.tokenType == XPathTokenType.Symbol && next1.text == ":" && next2.tokenType == XPathTokenType
-                    .Name) {
-                    return XPathStepHead(XPathStep(axis, Name(current.text + ":" + next2.text)), nodeStart + 3)
-                }
-            }
-            // 简单名称
-            return XPathStepHead(XPathStep(axis, Name(current.text)), nodeStart + 1)
+        if (first.text == "..") {
+            return XPathStepHead(XPathStep(XPathAxis.Parent, XPathNodeTest.AnyNode), idx + 1)
         }
-        throw IllegalArgumentException("Invalid XPath expression at offset ${current.offset}.")
+        if (first.text == "@") {
+            axis = XPathAxis.Attribute
+            idx += 1
+        } else {
+            throw IllegalArgumentException("Invalid XPath expression at offset ${first.offset}.")
+        }
+    } else if (first.tokenType == XPathTokenType.Name) {
+        if (idx + 1 < tokens.size && tokens[idx + 1].tokenType == XPathTokenType.Symbol && tokens[idx + 1].text == "::") {
+            let axisName = first.text
+            if (axisName == "ancestor") {
+                axis = XPathAxis.Ancestor
+            } else if (axisName == "ancestor-or-self") {
+                axis = XPathAxis.AncestorOrSelf
+            } else if (axisName == "attribute") {
+                axis = XPathAxis.Attribute
+            } else if (axisName == "child") {
+                axis = XPathAxis.Child
+            } else if (axisName == "descendant") {
+                axis = XPathAxis.Descendant
+            } else if (axisName == "descendant-or-self") {
+                axis = XPathAxis.DescendantOrSelf
+            } else if (axisName == "following") {
+                axis = XPathAxis.Following
+            } else if (axisName == "following-sibling") {
+                axis = XPathAxis.FollowingSibling
+            } else if (axisName == "namespace") {
+                axis = XPathAxis.Namespace
+            } else if (axisName == "parent") {
+                axis = XPathAxis.Parent
+            } else if (axisName == "preceding") {
+                axis = XPathAxis.Preceding
+            } else if (axisName == "preceding-sibling") {
+                axis = XPathAxis.PrecedingSibling
+            } else if (axisName == "self") {
+                axis = XPathAxis.Self
+            } else {
+                throw IllegalArgumentException("Invalid XPath expression at offset ${first.offset}.")
+            }
+            idx += 2
+        }
+    } else {
+        throw IllegalArgumentException("Invalid XPath expression at offset ${first.offset}.")
     }
-    throw IllegalArgumentException("Invalid XPath expression at offset ${token.offset}.")
+
+    if (idx >= tokens.size) {
+        throw IllegalArgumentException("Invalid XPath expression at offset ${tokens[tokens.size - 1].offset}.")
+    }
+
+    let test = tokens[idx]
+    if (test.tokenType == XPathTokenType.Symbol) {
+        if (test.text == "*") {
+            return XPathStepHead(XPathStep(axis, XPathNodeTest.AnyName), idx + 1)
+        }
+        throw IllegalArgumentException("Invalid XPath expression at offset ${test.offset}.")
+    }
+
+    if (test.tokenType == XPathTokenType.Name) {
+        let name = test.text
+        let hasLeftParen = idx + 1 < tokens.size && tokens[idx + 1].tokenType == XPathTokenType.Symbol && tokens[idx + 1].text == "("
+
+        if (hasLeftParen) {
+            if (name == "node") {
+                if (idx + 2 < tokens.size && tokens[idx + 2].tokenType == XPathTokenType.Symbol && tokens[idx + 2].text == ")") {
+                    return XPathStepHead(XPathStep(axis, XPathNodeTest.AnyNode), idx + 3)
+                }
+                var off = tokens[tokens.size - 1].offset
+                if (idx + 2 < tokens.size) {
+                    off = tokens[idx + 2].offset
+                }
+                throw IllegalArgumentException("Invalid XPath expression at offset ${off}.")
+            }
+            if (name == "text") {
+                if (idx + 2 < tokens.size && tokens[idx + 2].tokenType == XPathTokenType.Symbol && tokens[idx + 2].text == ")") {
+                    return XPathStepHead(XPathStep(axis, XPathNodeTest.Text), idx + 3)
+                }
+                var off = tokens[tokens.size - 1].offset
+                if (idx + 2 < tokens.size) {
+                    off = tokens[idx + 2].offset
+                }
+                throw IllegalArgumentException("Invalid XPath expression at offset ${off}.")
+            }
+            if (name == "comment") {
+                if (idx + 2 < tokens.size && tokens[idx + 2].tokenType == XPathTokenType.Symbol && tokens[idx + 2].text == ")") {
+                    return XPathStepHead(XPathStep(axis, XPathNodeTest.Comment), idx + 3)
+                }
+                var off = tokens[tokens.size - 1].offset
+                if (idx + 2 < tokens.size) {
+                    off = tokens[idx + 2].offset
+                }
+                throw IllegalArgumentException("Invalid XPath expression at offset ${off}.")
+            }
+            if (name == "processing-instruction") {
+                if (idx + 2 < tokens.size && tokens[idx + 2].tokenType == XPathTokenType.Symbol && tokens[idx + 2].text == ")") {
+                    return XPathStepHead(XPathStep(axis, XPathNodeTest.ProcessingInstruction(None)), idx + 3)
+                }
+                if (idx + 3 < tokens.size && tokens[idx + 2].tokenType == XPathTokenType.StringLiteral && tokens[idx + 3].tokenType == XPathTokenType.Symbol && tokens[idx + 3].text == ")") {
+                    return XPathStepHead(XPathStep(axis, XPathNodeTest.ProcessingInstruction(Some(tokens[idx + 2].text))), idx + 4)
+                }
+                var off = tokens[tokens.size - 1].offset
+                if (idx + 2 < tokens.size) {
+                    off = tokens[idx + 2].offset
+                }
+                throw IllegalArgumentException("Invalid XPath expression at offset ${off}.")
+            }
+            throw IllegalArgumentException("Invalid XPath expression at offset ${test.offset}.")
+        }
+
+        if (idx + 1 < tokens.size && tokens[idx + 1].tokenType == XPathTokenType.Symbol && tokens[idx + 1].text == "::") {
+            throw IllegalArgumentException("Invalid XPath expression at offset ${tokens[idx + 1].offset}.")
+        }
+
+        let hasColon = idx + 2 < tokens.size && tokens[idx + 1].tokenType == XPathTokenType.Symbol && tokens[idx + 1].text == ":"
+        if (hasColon) {
+            let afterColon = tokens[idx + 2]
+            if (afterColon.tokenType == XPathTokenType.Name) {
+                return XPathStepHead(XPathStep(axis, XPathNodeTest.Name("${name}:${afterColon.text}")), idx + 3)
+            }
+            if (afterColon.tokenType == XPathTokenType.Symbol && afterColon.text == "*") {
+                return XPathStepHead(XPathStep(axis, XPathNodeTest.NamespacePrefix(name)), idx + 3)
+            }
+            throw IllegalArgumentException("Invalid XPath expression at offset ${afterColon.offset}.")
+        }
+
+        return XPathStepHead(XPathStep(axis, XPathNodeTest.Name(name)), idx + 1)
+    }
+
+    throw IllegalArgumentException("Invalid XPath expression at offset ${test.offset}.")
 }
 
 /**
@@ -548,108 +362,158 @@ public func xpathParseStepHead(tokens: Array<XPathToken>, index: Int64): XPathSt
 public func tokenizeXPath(source: String): Array<XPathToken> {
     let runes = source.toRuneArray()
     let runeCount = runes.size
-    let capacity = runeCount + 1
-    var tokens = Array<XPathToken>(capacity, repeat: XPathToken(XPathTokenType.End, "", 0))
-    var count = 0
+    var tokens = Array<XPathToken>(runeCount + 1, {_ => XPathToken(Symbol, "", 0)})
+    var tokenCount = 0
     var i = 0
     while (i < runeCount) {
-        let c = runes[i]
-        if (c == Rune(0x20) || c == Rune(0x09) || c == Rune(0x0A) || c == Rune(0x0D)) {
+        let current = runes[i]
+        if (current == r' ' || current == r'\t' || current == r'\n' || current == r'\r') {
             i++
-            continue
-        }
-        if (c == Rune(0x27) || c == Rune(0x22)) {
-            let delimiter = c
+        } else if (current == r'\'' || current == r'"') {
+            let delimiter = current
             let start = i
             i++
-            while (i < runeCount && runes[i] != delimiter) {
+            var found = false
+            while (i < runeCount) {
+                if (runes[i] == delimiter) {
+                    found = true
+                    break
+                }
                 i++
             }
-            if (i >= runeCount) {
+            if (!found) {
                 throw IllegalArgumentException("Invalid XPath token at offset ${start}.")
             }
             let text = xmlRuneSlice(runes, start + 1, i)
-            tokens[count] = XPathToken(XPathTokenType.StringLiteral, text, start)
-            count++
+            tokens[tokenCount] = XPathToken(StringLiteral, text, start)
+            tokenCount++
             i++
-            continue
-        }
-        if ((c >= Rune(0x30) && c <= Rune(0x39)) || (c == Rune(0x2E) && i + 1 < runeCount && runes[i + 1] >= Rune(0x30) &&
-            runes[i + 1] <= Rune(0x39))) {
-            let startNum = i
-            var dotSeen = (c == Rune(0x2E))
-            if (c == Rune(0x2E) || (c >= Rune(0x30) && c <= Rune(0x39))) {
+        } else if (current >= r'0' && current <= r'9') {
+            let start = i
+            while (i < runeCount && runes[i] >= r'0' && runes[i] <= r'9') {
                 i++
             }
+            if (i < runeCount && runes[i] == r'.') {
+                i++
+                while (i < runeCount && runes[i] >= r'0' && runes[i] <= r'9') {
+                    i++
+                }
+            }
+            let text = xmlRuneSlice(runes, start, i)
+            tokens[tokenCount] = XPathToken(NumberLiteral, text, start)
+            tokenCount++
+        } else if (current == r'.') {
+            if (i + 1 < runeCount && runes[i + 1] >= r'0' && runes[i + 1] <= r'9') {
+                let start = i
+                i++
+                while (i < runeCount && runes[i] >= r'0' && runes[i] <= r'9') {
+                    i++
+                }
+                let text = xmlRuneSlice(runes, start, i)
+                tokens[tokenCount] = XPathToken(NumberLiteral, text, start)
+                tokenCount++
+            } else if (i + 1 < runeCount && runes[i + 1] == r'.') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                let text = "."
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i++
+            }
+        } else if (current == r'/') {
+            if (i + 1 < runeCount && runes[i + 1] == r'/') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                let text = "/"
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i++
+            }
+        } else if (current == r'@' || current == r'[' || current == r']' || current == r'(' || current == r')' || current == r',' || current == r'|' || current == r'=' || current == r'+' || current == r'-' || current == r'*' || current == r'$') {
+            let text = xmlRuneSlice(runes, i, i + 1)
+            tokens[tokenCount] = XPathToken(Symbol, text, i)
+            tokenCount++
+            i++
+        } else if (current == r'<') {
+            if (i + 1 < runeCount && runes[i + 1] == r'=') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                let text = "<"
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i++
+            }
+        } else if (current == r'>') {
+            if (i + 1 < runeCount && runes[i + 1] == r'=') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                let text = ">"
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i++
+            }
+        } else if (current == r'!') {
+            if (i + 1 < runeCount && runes[i + 1] == r'=') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                throw IllegalArgumentException("Invalid XPath token at offset ${i}.")
+            }
+        } else if (current == r':') {
+            if (i + 1 < runeCount && runes[i + 1] == r':') {
+                let text = xmlRuneSlice(runes, i, i + 2)
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i += 2
+            } else {
+                let text = ":"
+                tokens[tokenCount] = XPathToken(Symbol, text, i)
+                tokenCount++
+                i++
+            }
+        } else if (current >= Rune(0x80) || (current >= r'a' && current <= r'z') || (current >= r'A' && current <= r'Z') || current == r'_') {
+            let start = i
+            i++
             while (i < runeCount) {
                 let ch = runes[i]
-                if (ch >= Rune(0x30) && ch <= Rune(0x39)) {
+                if (ch >= Rune(0x80) || (ch >= r'a' && ch <= r'z') || (ch >= r'A' && ch <= r'Z') || (ch >= r'0' && ch <= r'9') || ch == r'_' || ch == r'-') {
                     i++
-                } else if (ch == Rune(0x2E) && !dotSeen) {
-                    dotSeen = true
-                    i++
-                } else {
-                    break
-                }
-            }
-            let text = xmlRuneSlice(runes, startNum, i)
-            tokens[count] = XPathToken(XPathTokenType.NumberLiteral, text, startNum)
-            count++
-            continue
-        }
-        if ((c >= Rune(0x61) && c <= Rune(0x7A)) || (c >= Rune(0x41) && c <= Rune(0x5A)) || c == Rune(0x5F) || c > Rune(0x7F)) {
-            let startName = i
-            i++
-            while (i < runeCount) {
-                let nc = runes[i]
-                if ((nc >= Rune(0x61) && nc <= Rune(0x7A)) || (nc >= Rune(0x41) && nc <= Rune(0x5A)) || nc == Rune(0x5F) ||
-                    (nc >= Rune(0x30) && nc <= Rune(0x39)) || nc > Rune(0x7F)) {
-                    i++
-                } else if (nc == Rune(0x2D)) {
-                    i++
-                } else if (nc == Rune(0x3A)) {
-                    if (i + 1 < runeCount && runes[i + 1] == Rune(0x3A)) {
+                } else if (ch == r':') {
+                    if (i + 1 < runeCount && runes[i + 1] == r':') {
                         break
-                    } else {
-                        i++
                     }
+                    i++
                 } else {
                     break
                 }
             }
-            let text = xmlRuneSlice(runes, startName, i)
-            tokens[count] = XPathToken(XPathTokenType.Name, text, startName)
-            count++
-            continue
+            let text = xmlRuneSlice(runes, start, i)
+            tokens[tokenCount] = XPathToken(Name, text, start)
+            tokenCount++
+        } else {
+            throw IllegalArgumentException("Invalid XPath token at offset ${i}.")
         }
-        if (i + 1 < runeCount) {
-            let next = runes[i + 1]
-            if ((c == Rune(0x2F) && next == Rune(0x2F)) || (c == Rune(0x2E) && next == Rune(0x2E)) || (c == Rune(0x3A) &&
-                next == Rune(0x3A)) || (c == Rune(0x21) && next == Rune(0x3D)) || (c == Rune(0x3C) && next == Rune(0x3D)) ||
-                (c == Rune(0x3E) && next == Rune(0x3D))) {
-                let sym = xmlRuneSlice(runes, i, i + 2)
-                tokens[count] = XPathToken(XPathTokenType.Symbol, sym, i)
-                count++
-                i += 2
-                continue
-            }
-        }
-        if (c == Rune(0x2F) || c == Rune(0x2E) || c == Rune(0x40) || c == Rune(0x5B) || c == Rune(0x5D) || c == Rune(0x28) ||
-            c == Rune(0x29) || c == Rune(0x2C) || c == Rune(0x7C) || c == Rune(0x3D) || c == Rune(0x3C) || c == Rune(0x3E) ||
-            c == Rune(0x2B) || c == Rune(0x2D) || c == Rune(0x2A) || c == Rune(0x24) || c == Rune(0x3A)) {
-            let sym = xmlRuneSlice(runes, i, i + 1)
-            tokens[count] = XPathToken(XPathTokenType.Symbol, sym, i)
-            count++
-            i++
-            continue
-        }
-        throw IllegalArgumentException("Invalid XPath token at offset ${i}.")
     }
-    tokens[count] = XPathToken(XPathTokenType.End, "", runeCount)
-    count++
-    let result = Array<XPathToken>(count, repeat: XPathToken(XPathTokenType.End, "", 0))
+    let endText = ""
+    tokens[tokenCount] = XPathToken(End, endText, runeCount)
+    tokenCount++
+    var result = Array<XPathToken>(tokenCount, {_ => XPathToken(Symbol, "", 0)})
     var j = 0
-    while (j < count) {
+    while (j < tokenCount) {
         result[j] = tokens[j]
         j++
     }
@@ -665,329 +529,337 @@ public func tokenizeXPath(source: String): Array<XPathToken> {
  */
 public func parseXPathTokens(tokens: Array<XPathToken>): XPathExpression {
     var index: Int64 = 0
-    func peek(): XPathToken {
+
+    func currentToken(): XPathToken {
         return tokens[index]
     }
-    func consume(): XPathToken {
-        let tok = tokens[index]
+
+    func advance(): XPathToken {
+        let token = tokens[index]
         index++
-        return tok
-    }
-    func expect(text: String): Unit {
-        if (peek().text != text) {
-            throw IllegalArgumentException("Invalid XPath expression at offset ${peek().offset}.")
-        }
-        index++
+        return token
     }
 
-    func parseExpression(): XPathExpression {
-        func parsePrimary(): XPathExpression {
-            let tok = peek()
-            if (tok.tokenType == XPathTokenType.Symbol && tok.text == "(") {
-                consume()
-                let inner = parseExpression()
-                expect(")")
-                return inner
-            }
-            if (tok.tokenType == XPathTokenType.StringLiteral) {
-                consume()
-                return XPathExpression.Literal(tok.text)
-            }
-            if (tok.tokenType == XPathTokenType.Symbol && tok.text == "-") {
-                consume()
-                return XPathExpression.UnaryMinus(parsePrimary())
-            }
-            if (tok.tokenType == XPathTokenType.NumberLiteral) {
-                consume()
-                return XPathExpression.Number(Float64.parse(tok.text))
-            }
-            if (tok.tokenType == XPathTokenType.Symbol && tok.text == "$") {
-                consume()
-                let name = peek()
-                if (name.tokenType != XPathTokenType.Name) {
-                    throw IllegalArgumentException("Invalid XPath expression at offset ${name.offset}.")
-                }
-                consume()
-                return XPathExpression.Variable(name.text)
-            }
-            if (tok.tokenType == XPathTokenType.Name && tok.text.size > 0 && tok.text.startsWith("$")) {
-                consume()
-                return XPathExpression.Variable(tok.text[1..])
-            }
-            if (tok.tokenType == XPathTokenType.Name) {
-                let nameTok = tok
-                let isNodeTest = nameTok.text == "node" || nameTok.text == "text" || nameTok.text == "comment" ||
-                    nameTok.text == "processing-instruction"
-                if (!isNodeTest && index + 1 < tokens.size && tokens[index + 1].tokenType == XPathTokenType.Symbol &&
-                    tokens[index + 1].text == "(") {
-                    consume()
-                    consume()
-                    let args = ArrayList<XPathExpression>()
-                    if (!(peek().tokenType == XPathTokenType.Symbol && peek().text == ")")) {
-                        args.add(parseExpression())
-                        while (peek().tokenType == XPathTokenType.Symbol && peek().text == ",") {
-                            consume()
-                            args.add(parseExpression())
-                        }
-                    }
-                    expect(")")
-                    return XPathExpression.FunctionCall(nameTok.text, args.toArray())
-                }
-            }
-            if (tok.tokenType == XPathTokenType.Symbol && tok.text == "/") {
-                consume()
-                let steps = ArrayList<XPathStep>()
-                if (peek().tokenType == XPathTokenType.End || (peek().tokenType == XPathTokenType.Symbol && (peek()
-                    .text == ")" || peek().text == "]" || peek().text == "," || peek().text == "|"))) {
-                    return XPathExpression.LocationPath(true, [])
-                }
-                while (true) {
-                    let result = xpathParseStepHead(tokens, index)
-                    let step = result.step
-                    index = result.nextIndex
-                    while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                        consume()
-                        let pred = parseExpression()
-                        expect("]")
-                        step.addPredicate(pred)
-                    }
-                    steps.add(step)
-                    if (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                        let slash = consume()
-                        if (slash.text == "//") {
-                            steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
-                        }
-                    } else {
-                        break
-                    }
-                }
-                return XPathExpression.LocationPath(true, steps.toArray())
-            }
-            if (tok.tokenType == XPathTokenType.Symbol && tok.text == "//") {
-                consume()
-                let steps = ArrayList<XPathStep>()
-                steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
-                while (true) {
-                    let result = xpathParseStepHead(tokens, index)
-                    let step = result.step
-                    index = result.nextIndex
-                    while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                        consume()
-                        let pred = parseExpression()
-                        expect("]")
-                        step.addPredicate(pred)
-                    }
-                    steps.add(step)
-                    if (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                        let slash = consume()
-                        if (slash.text == "//") {
-                            steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
-                        }
-                    } else {
-                        break
-                    }
-                }
-                return XPathExpression.LocationPath(true, steps.toArray())
-            }
-            let isStepStart = (tok.tokenType == XPathTokenType.Name) || (tok.tokenType == XPathTokenType.Symbol && (tok
-                .text == "." || tok.text == ".." || tok.text == "*" || tok.text == "@"))
-            if (isStepStart) {
-                let steps = ArrayList<XPathStep>()
-                while (true) {
-                    let result = xpathParseStepHead(tokens, index)
-                    let step = result.step
-                    index = result.nextIndex
-                    while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                        consume()
-                        let pred = parseExpression()
-                        expect("]")
-                        step.addPredicate(pred)
-                    }
-                    steps.add(step)
-                    if (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                        let slash = consume()
-                        if (slash.text == "//") {
-                            steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
-                        }
-                    } else {
-                        break
-                    }
-                }
-                return XPathExpression.LocationPath(false, steps.toArray())
-            }
-            throw IllegalArgumentException("Invalid XPath expression at offset ${tok.offset}.")
+    func matchSymbol(text: String): Bool {
+        if (currentToken().tokenType == XPathTokenType.Symbol && currentToken().text == text) {
+            index++
+            return true
         }
+        return false
+    }
 
-        var left = parsePrimary()
-        let predicates = ArrayList<XPathExpression>()
-        while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-            consume()
-            let pred = parseExpression()
-            expect("]")
-            predicates.add(pred)
+    func matchName(text: String): Bool {
+        if (currentToken().tokenType == XPathTokenType.Name && currentToken().text == text) {
+            index++
+            return true
         }
-        if (predicates.size > 0) {
-            left = XPathExpression.Filter(left, predicates.toArray())
+        return false
+    }
+
+    func expectSymbol(text: String): Unit {
+        if (!matchSymbol(text)) {
+            throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
         }
-        while (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-            let slash = consume()
-            let steps = ArrayList<XPathStep>()
-            if (slash.text == "//") {
-                steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
+    }
+
+    func expectName(text: String): Unit {
+        if (!matchName(text)) {
+            throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
+        }
+    }
+
+    func getBinaryOperator(text: String): XPathBinaryOperator {
+        match (text) {
+            case "or" => return XPathBinaryOperator.Or
+            case "and" => return XPathBinaryOperator.And
+            case "=" => return XPathBinaryOperator.Equal
+            case "!=" => return XPathBinaryOperator.NotEqual
+            case "<" => return XPathBinaryOperator.Less
+            case "<=" => return XPathBinaryOperator.LessOrEqual
+            case ">" => return XPathBinaryOperator.Greater
+            case ">=" => return XPathBinaryOperator.GreaterOrEqual
+            case "+" => return XPathBinaryOperator.Add
+            case "-" => return XPathBinaryOperator.Subtract
+            case "*" => return XPathBinaryOperator.Multiply
+            case "div" => return XPathBinaryOperator.Divide
+            case "mod" => return XPathBinaryOperator.Modulo
+            case _ => throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
+        }
+    }
+
+    func getPrecedence(token: XPathToken): Int64 {
+        if (token.tokenType == XPathTokenType.Name) {
+            match (token.text) {
+                case "or" => return 1
+                case "and" => return 2
+                case "div" => return 7
+                case "mod" => return 7
+                case _ => return -1
             }
-            while (true) {
+        } else if (token.tokenType == XPathTokenType.Symbol) {
+            match (token.text) {
+                case "=" => return 3
+                case "!=" => return 3
+                case "<" => return 4
+                case "<=" => return 4
+                case ">" => return 4
+                case ">=" => return 4
+                case "+" => return 5
+                case "-" => return 5
+                case "*" => return 7
+                case "|" => return 9
+                case _ => return -1
+            }
+        }
+        return -1
+    }
+
+    func parseExpression(minPrecedence: Int64): XPathExpression {
+        func parseLocationPath(): XPathExpression {
+            var absolute = false
+            var steps = ArrayList<XPathStep>()
+            if (matchSymbol("/")) {
+                absolute = true
+            } else if (matchSymbol("//")) {
+                absolute = true
+                let step = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
+                steps.add(step)
+            }
+            if (absolute && steps.size == 0 && (currentToken().tokenType == XPathTokenType.End || currentToken().text == "|" || getPrecedence(currentToken()) >= 0)) {
+                return XPathExpression.LocationPath(true, steps.toArray())
+            }
+            if (steps.size == 0 && !absolute) {
                 let result = xpathParseStepHead(tokens, index)
                 let step = result.step
                 index = result.nextIndex
-                let stepPredicates = ArrayList<XPathExpression>()
-                while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                    consume()
-                    let pred = parseExpression()
-                    expect("]")
-                    stepPredicates.add(pred)
-                }
-                if (stepPredicates.size > 0) {
-                    for (p in stepPredicates) {
-                        step.addPredicate(p)
-                    }
+                while (matchSymbol("[")) {
+                    let predicate = parseExpression(0)
+                    step.addPredicate(predicate)
+                    expectSymbol("]")
                 }
                 steps.add(step)
-                if (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                    let slash2 = consume()
-                    if (slash2.text == "//") {
-                        steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
+            } else if (steps.size > 0 || absolute) {
+                let result = xpathParseStepHead(tokens, index)
+                let step = result.step
+                index = result.nextIndex
+                while (matchSymbol("[")) {
+                    let predicate = parseExpression(0)
+                    step.addPredicate(predicate)
+                    expectSymbol("]")
+                }
+                steps.add(step)
+            }
+            while (true) {
+                if (matchSymbol("/")) {
+                    let result = xpathParseStepHead(tokens, index)
+                    let step = result.step
+                    index = result.nextIndex
+                    while (matchSymbol("[")) {
+                        let predicate = parseExpression(0)
+                        step.addPredicate(predicate)
+                        expectSymbol("]")
                     }
+                    steps.add(step)
+                } else if (matchSymbol("//")) {
+                    let step = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
+                    steps.add(step)
+                    let result = xpathParseStepHead(tokens, index)
+                    let step2 = result.step
+                    index = result.nextIndex
+                    while (matchSymbol("[")) {
+                        let predicate = parseExpression(0)
+                        step2.addPredicate(predicate)
+                        expectSymbol("]")
+                    }
+                    steps.add(step2)
                 } else {
                     break
                 }
             }
-            let right = XPathExpression.LocationPath(false, steps.toArray())
-            left = XPathExpression.Path(left, right)
+            return XPathExpression.LocationPath(absolute, steps.toArray())
         }
-        func parseBinary(left: XPathExpression, minPrec: Int64): XPathExpression {
-            var current = left
-            func prec(op: String): Int64 {
-                if (op == "or") {
-                    return 1
-                }
-                if (op == "and") {
-                    return 2
-                }
-                if (op == "=" || op == "!=") {
-                    return 3
-                }
-                if (op == "<" || op == "<=" || op == ">" || op == ">=") {
-                    return 4
-                }
-                if (op == "+" || op == "-") {
-                    return 5
-                }
-                if (op == "*" || op == "div" || op == "mod") {
-                    return 6
-                }
-                if (op == "|") {
-                    return 7
-                }
-                return 0
+
+        func parsePrimary(): XPathExpression {
+            let token = currentToken()
+            if (token.tokenType == XPathTokenType.StringLiteral) {
+                advance()
+                return XPathExpression.Literal(token.text)
             }
-            while (index < tokens.size) {
-                let tok = peek()
-                var opText = ""
-                if (tok.tokenType == XPathTokenType.Name && (tok.text == "or" || tok.text == "and" || tok.text == "div" ||
-                    tok.text == "mod")) {
-                    opText = tok.text
-                } else if (tok.tokenType == XPathTokenType.Symbol && (tok.text == "=" || tok.text == "!=" || tok.text ==
-                    "<" || tok.text == "<=" || tok.text == ">" || tok.text == ">=" || tok.text == "+" || tok.text == "-" ||
-                    tok.text == "*" || tok.text == "|")) {
-                    opText = tok.text
+            if (token.tokenType == XPathTokenType.NumberLiteral) {
+                advance()
+                return XPathExpression.Number(Float64.parse(token.text))
+            }
+            if (token.tokenType == XPathTokenType.Symbol && token.text == "$") {
+                advance()
+                let nameToken = currentToken()
+                if (nameToken.tokenType != XPathTokenType.Name) {
+                    throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
                 }
-                if (opText == "") {
-                    break
-                }
-                let precedence = prec(opText)
-                if (precedence < minPrec) {
-                    break
-                }
-                consume()
-                var right = parsePrimary()
-                let rightPredicates = ArrayList<XPathExpression>()
-                while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                    consume()
-                    let pred = parseExpression()
-                    expect("]")
-                    rightPredicates.add(pred)
-                }
-                if (rightPredicates.size > 0) {
-                    right = XPathExpression.Filter(right, rightPredicates.toArray())
-                }
-                while (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                    let slash = consume()
-                    let steps = ArrayList<XPathStep>()
-                    if (slash.text == "//") {
-                        steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
+                advance()
+                return XPathExpression.Variable(nameToken.text)
+            }
+            if (token.tokenType == XPathTokenType.Symbol && token.text == "(") {
+                advance()
+                let expr = parseExpression(0)
+                expectSymbol(")")
+                return expr
+            }
+            if (token.tokenType == XPathTokenType.Symbol && token.text == "-") {
+                advance()
+                let operand = parseExpression(8)
+                return XPathExpression.UnaryMinus(operand)
+            }
+            if (token.tokenType == XPathTokenType.Symbol && (token.text == "/" || token.text == "//" || token.text == "@" || token.text == "." || token.text == ".." || token.text == "*")) {
+                return parseLocationPath()
+            }
+            if (token.tokenType == XPathTokenType.Name) {
+                if (index + 1 < tokens.size && tokens[index + 1].tokenType == XPathTokenType.Symbol && tokens[index + 1].text == "(") {
+                    let functionName = token.text
+                    advance()
+                    advance()
+                    var args = ArrayList<XPathExpression>()
+                    if (!matchSymbol(")")) {
+                        while (true) {
+                            let arg = parseExpression(0)
+                            args.add(arg)
+                            if (matchSymbol(")")) {
+                                break
+                            }
+                            expectSymbol(",")
+                        }
                     }
+                    return XPathExpression.FunctionCall(functionName, args.toArray())
+                }
+                return parseLocationPath()
+            }
+            throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
+        }
+
+        var left = parsePrimary()
+        while (true) {
+            if (currentToken().tokenType == XPathTokenType.Symbol && currentToken().text == "[") {
+                advance()
+                var predicates = ArrayList<XPathExpression>()
+                while (true) {
+                    let predicate = parseExpression(0)
+                    predicates.add(predicate)
+                    if (matchSymbol("]")) {
+                        break
+                    }
+                    expectSymbol("]")
+                }
+                left = XPathExpression.Filter(left, predicates.toArray())
+                continue
+            }
+            if (currentToken().tokenType == XPathTokenType.Symbol && (currentToken().text == "/" || currentToken().text == "//")) {
+                if (matchSymbol("/")) {
+                    var steps = ArrayList<XPathStep>()
+                    let result = xpathParseStepHead(tokens, index)
+                    let step = result.step
+                    index = result.nextIndex
+                    while (matchSymbol("[")) {
+                        let predicate = parseExpression(0)
+                        step.addPredicate(predicate)
+                        expectSymbol("]")
+                    }
+                    steps.add(step)
                     while (true) {
-                        let result = xpathParseStepHead(tokens, index)
-                        let step = result.step
-                        index = result.nextIndex
-                        let stepPredicates = ArrayList<XPathExpression>()
-                        while (peek().tokenType == XPathTokenType.Symbol && peek().text == "[") {
-                            consume()
-                            let pred = parseExpression()
-                            expect("]")
-                            stepPredicates.add(pred)
-                        }
-                        if (stepPredicates.size > 0) {
-                            for (p in stepPredicates) {
-                                step.addPredicate(p)
+                        if (matchSymbol("/")) {
+                            let result2 = xpathParseStepHead(tokens, index)
+                            let step2 = result2.step
+                            index = result2.nextIndex
+                            while (matchSymbol("[")) {
+                                let predicate = parseExpression(0)
+                                step2.addPredicate(predicate)
+                                expectSymbol("]")
                             }
-                        }
-                        steps.add(step)
-                        if (peek().tokenType == XPathTokenType.Symbol && (peek().text == "/" || peek().text == "//")) {
-                            let slash2 = consume()
-                            if (slash2.text == "//") {
-                                steps.add(XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode))
+                            steps.add(step2)
+                        } else if (matchSymbol("//")) {
+                            let step3 = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
+                            steps.add(step3)
+                            let result3 = xpathParseStepHead(tokens, index)
+                            let step4 = result3.step
+                            index = result3.nextIndex
+                            while (matchSymbol("[")) {
+                                let predicate = parseExpression(0)
+                                step4.addPredicate(predicate)
+                                expectSymbol("]")
                             }
+                            steps.add(step4)
                         } else {
                             break
                         }
                     }
-                    let right2 = XPathExpression.LocationPath(false, steps.toArray())
-                    right = XPathExpression.Path(right, right2)
-                }
-                right = parseBinary(right, precedence + 1)
-                if (opText == "|") {
-                    current = XPathExpression.Union(current, right)
-                } else {
-                    let opEnum: XPathBinaryOperator
-                    match (opText) {
-                        case "or" => opEnum = XPathBinaryOperator.Or
-                        case "and" => opEnum = XPathBinaryOperator.And
-                        case "=" => opEnum = XPathBinaryOperator.Equal
-                        case "!=" => opEnum = XPathBinaryOperator.NotEqual
-                        case "<" => opEnum = XPathBinaryOperator.Less
-                        case "<=" => opEnum = XPathBinaryOperator.LessOrEqual
-                        case ">" => opEnum = XPathBinaryOperator.Greater
-                        case ">=" => opEnum = XPathBinaryOperator.GreaterOrEqual
-                        case "+" => opEnum = XPathBinaryOperator.Add
-                        case "-" => opEnum = XPathBinaryOperator.Subtract
-                        case "*" => opEnum = XPathBinaryOperator.Multiply
-                        case "div" => opEnum = XPathBinaryOperator.Divide
-                        case "mod" => opEnum = XPathBinaryOperator.Modulo
-                        case _ => opEnum = XPathBinaryOperator.Or
+                    let right = XPathExpression.LocationPath(false, steps.toArray())
+                    left = XPathExpression.Path(left, right)
+                    continue
+                } else if (matchSymbol("//")) {
+                    var steps = ArrayList<XPathStep>()
+                    let step = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
+                    steps.add(step)
+                    let result = xpathParseStepHead(tokens, index)
+                    let step2 = result.step
+                    index = result.nextIndex
+                    while (matchSymbol("[")) {
+                        let predicate = parseExpression(0)
+                        step2.addPredicate(predicate)
+                        expectSymbol("]")
                     }
-                    current = XPathExpression.Binary(opEnum, current, right)
+                    steps.add(step2)
+                    while (true) {
+                        if (matchSymbol("/")) {
+                            let result2 = xpathParseStepHead(tokens, index)
+                            let step3 = result2.step
+                            index = result2.nextIndex
+                            while (matchSymbol("[")) {
+                                let predicate = parseExpression(0)
+                                step3.addPredicate(predicate)
+                                expectSymbol("]")
+                            }
+                            steps.add(step3)
+                        } else if (matchSymbol("//")) {
+                            let step4 = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
+                            steps.add(step4)
+                            let result3 = xpathParseStepHead(tokens, index)
+                            let step5 = result3.step
+                            index = result3.nextIndex
+                            while (matchSymbol("[")) {
+                                let predicate = parseExpression(0)
+                                step5.addPredicate(predicate)
+                                expectSymbol("]")
+                            }
+                            steps.add(step5)
+                        } else {
+                            break
+                        }
+                    }
+                    let right = XPathExpression.LocationPath(false, steps.toArray())
+                    left = XPathExpression.Path(left, right)
+                    continue
                 }
             }
-            return current
+            let precedence = getPrecedence(currentToken())
+            if (precedence < 0 || precedence < minPrecedence) {
+                break
+            }
+            let opToken = currentToken()
+            if (opToken.tokenType == XPathTokenType.Symbol && opToken.text == "|") {
+                advance()
+                let right = parseExpression(precedence + 1)
+                left = XPathExpression.Union(left, right)
+            } else {
+                advance()
+                let binOp = getBinaryOperator(opToken.text)
+                let right = parseExpression(precedence + 1)
+                left = XPathExpression.Binary(binOp, left, right)
+            }
         }
-        left = parseBinary(left, 1)
         return left
     }
 
-    let result = parseExpression()
-    if (peek().tokenType != XPathTokenType.End) {
-        throw IllegalArgumentException("Invalid XPath expression at offset ${peek().offset}.")
+    let result = parseExpression(0)
+    if (currentToken().tokenType != XPathTokenType.End) {
+        throw IllegalArgumentException("Invalid XPath expression at offset ${currentToken().offset}.")
     }
     return result
 }

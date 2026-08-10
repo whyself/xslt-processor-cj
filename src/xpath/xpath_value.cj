@@ -7,7 +7,8 @@ import xslt_processor.xml.*
 /**
  * XPath 计算结果。
  *
- * XPath 1.0 的计算结果分为字符串、数字、布尔值和节点集合。
+ * XPath 1.0 只有字符串、数字、布尔值和节点集合四种基本结果，因此使用一个
+ * 枚举即可，不需要像上游一样为每种结果建立一个类。
  */
 public enum XPathValue {
     | StringValue(String)

@@ -51,7 +51,7 @@ public class XmlDocument <: XmlNode {
         )
     }
 
-    /** 创建转换结果使用的文本节点。 */
+    /** 与上游同名；仓颉版不再维护第二套 transformedNodeValue。 */
     public func createTransformedTextNode(value: String): XmlNode {
         createTextNode(value)
     }

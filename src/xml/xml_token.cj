@@ -295,7 +295,7 @@ private func xmlFindAttributeValue(input: String, kind: XmlNameTokenKind): ?Stri
 }
 
 /** 返回第一个匹配的 XML token；未匹配时返回 None。 */
-public func xmlTokenMatch(pattern: String, input: String): ?String {
+func xmlTokenMatch(pattern: String, input: String): ?String {
     if (pattern == XML10_NAME) {
         xmlFindName(input, XmlNameTokenKind.Xml10)
     } else if (pattern == XML11_NAME) {
@@ -319,7 +319,7 @@ public func xmlTokenMatch(pattern: String, input: String): ?String {
 }
 
 /** 解析器使用完整匹配，避免只接受合法名称或属性值的前缀。 */
-public func xmlTokenMatchesWhole(pattern: String, input: String): Bool {
+func xmlTokenMatchesWhole(pattern: String, input: String): Bool {
     match (xmlTokenMatch(pattern, input)) {
         case Some(value) => value == input
         case None => false

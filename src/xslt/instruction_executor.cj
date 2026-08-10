@@ -3,56 +3,23 @@ package xslt_processor.xslt
 import std.collection.*
 import xslt_processor.xml.*
 import xslt_processor.xpath.*
-/** 展开属性值模板中的 XPath 表达式。 */
-public func xsltExpandAttributeValueTemplate(value: String, context: ExprContext, parser: (String) -> XPathExpression,
-    evaluator: (XPathExpression, ExprContext) -> XPathValue): String {
-    let sb = StringBuilder()
-    var i: Int64 = 0
-    while (i < value.size) {
-        let openOpt = value.indexOf("{", i)
-        match (openOpt) {
-            case None =>
-                sb.append(value[i..])
-                break
-            case Some(openIdx) =>
-                sb.append(value[i..openIdx])
-                let nextOpenOpt = value.indexOf("{", openIdx + 1)
-                let segmentEnd: Int64
-                match (nextOpenOpt) {
-                    case None => segmentEnd = value.size
-                    case Some(nextOpen) => segmentEnd = nextOpen
-                }
-                let segment = value[(openIdx + 1)..segmentEnd]
-                var closeCount: Int64 = 0
-                var closePos: Int64 = -1
-                var searchStart: Int64 = 0
-                while (true) {
-                    let posOpt = segment.indexOf("}", searchStart)
-                    match (posOpt) {
-                        case None => break
-                        case Some(pos) =>
-                            closeCount++
-                            if (closePos == -1) {
-                                closePos = pos
-                            }
-                            searchStart = pos + 1
-                    }
-                }
-                if (closeCount == 1) {
-                    let exprStr = segment[0..closePos]
-                    let expr = parser(exprStr)
-                    let result = evaluator(expr, context)
-                    sb.append(result.stringValue())
-                    if (closePos + 1 < segment.size) {
-                        sb.append(segment[(closePos + 1)..])
-                    }
-                } else {
-                    sb.append(segment)
-                }
-                i = segmentEnd
+
+/** 计算 xslt-processor 3.3.1 风格的属性值模板。 */
+public func xsltExpandAttributeValueTemplate(value: String, context: ExprContext, parser: (String) -> XPathExpression, evaluator: (XPathExpression, ExprContext) -> XPathValue): String {
+    if (value.indexOf("{").isNone()) {
+        return value
+    }
+    let builder = StringBuilder()
+    for (segment in value.split("{")) {
+        let pieces = segment.split("}")
+        if (pieces.size == 2) {
+            builder.append(evaluator(parser(pieces[0]), context).stringValue())
+            builder.append(pieces[1])
+        } else {
+            builder.append(segment)
         }
     }
-    return sb.toString()
+    builder.toString()
 }
 
 /** 判断样式表中的普通文本节点是否应写入结果树。 */
@@ -60,85 +27,104 @@ public func xsltShouldOutputText(node: XmlNode): Bool {
     if (node.nodeType != NodeType.Text) {
         return false
     }
-    for (c in node.nodeValue) {
-        if (c != 32 && c != 9 && c != 13 && c != 10) {
+
+    for (r in node.nodeValue) {
+        if (r != 32u8 && r != 9u8 && r != 13u8 && r != 10u8) {
             return true
         }
     }
-    let parentOpt = node.parentNode
-    match (parentOpt) {
+
+    match (node.parentNode) {
+        case None =>
+            return false
         case Some(parent) =>
             if (parent.nodeType == NodeType.Element && parent.localName == "text") {
-                let nsMatch = parent.namespaceUri == Some(XSLT_NAMESPACE_URI)
-                let prefixMatch = parent.namespaceUri == None && parent.prefix == Some("xsl")
-                if (nsMatch || prefixMatch) {
-                    return true
+                match (parent.namespaceUri) {
+                    case Some(uri) =>
+                        if (uri == "http://www.w3.org/1999/XSL/Transform") {
+                            return true
+                        }
+                    case None =>
+                        match (parent.prefix) {
+                            case Some(prefix) =>
+                                if (prefix == "xsl") {
+                                    return true
+                                }
+                            case None =>
+                                ()
+                        }
                 }
             }
-            var current: ?XmlNode = parent
-            while (true) {
+
+            var current: ?XmlNode = Some(parent)
+            var keepLooking = true
+            while (keepLooking) {
                 match (current) {
-                    case Some(cur) =>
-                        if (cur.nodeType == NodeType.Element) {
-                            let spaceValOpt = cur.getAttribute("xml:space")
-                            match (spaceValOpt) {
-                                case Some(val) =>
-                                    if (val == "preserve") {
+                    case None =>
+                        keepLooking = false
+                    case Some(elem) =>
+                        if (elem.nodeType == NodeType.Element) {
+                            let spaceValue = elem.getAttribute("xml:space")
+                            match (spaceValue) {
+                                case Some(value) =>
+                                    if (value == "preserve") {
                                         return true
-                                    } else if (val == "default") {
+                                    }
+                                    if (value == "default") {
                                         return false
                                     }
-                                case None => ()
+                                case None =>
+                                    ()
                             }
                         }
-                        current = cur.parentNode
-                    case None => return false
+                        current = elem.parentNode
                 }
             }
             return false
-        case None => return false
     }
 }
 
 /** 把可选 select 统一成执行器可遍历的节点集合。 */
-public func xsltResolveSelectedNodes(select: ?XPathExpression, fallback: Array<XmlNode>, context: ExprContext,
-    evaluator: (XPathExpression, ExprContext) -> XPathValue): Array<XmlNode> {
+public func xsltResolveSelectedNodes(select: ?XPathExpression, fallback: Array<XmlNode>, context: ExprContext, evaluator: (XPathExpression, ExprContext) -> XPathValue): Array<XmlNode> {
     match (select) {
-        case None => fallback
-        case Some(expr) =>
-            let value = evaluator(expr, context)
+        case None =>
+            fallback
+        case Some(expression) =>
+            let value = evaluator(expression, context)
             match (value) {
-                case NodeSetValue(nodes) => nodes
-                case _ => throw IllegalStateException("XSLT select expression must return a node set.")
+                case NodeSetValue(nodes) =>
+                    nodes
+                case _ =>
+                    throw IllegalStateException("XSLT select expression must return a node set.")
             }
     }
 }
 
-/** 比较两个 xsl:sort 键。 */
+/** 比较两个 xsl:sort 键；节点遍历与稳定排序由手写调度层负责。 */
 public func xsltCompareSortValues(left: XPathValue, right: XPathValue, dataType: String, order: String): Ordering {
-    let cmp: Ordering
+    var result: Ordering = Ordering.EQ
     if (dataType == "number") {
-        let l = left.numberValue()
-        let r = right.numberValue()
-        if (l > r) {
-            cmp = Ordering.GT
-        } else if (l < r) {
-            cmp = Ordering.LT
+        let leftNumber = left.numberValue()
+        let rightNumber = right.numberValue()
+        if (leftNumber > rightNumber) {
+            result = Ordering.GT
+        } else if (leftNumber < rightNumber) {
+            result = Ordering.LT
         } else {
-            cmp = Ordering.EQ
+            result = Ordering.EQ
         }
     } else {
-        cmp = left.stringValue().compare(right.stringValue())
+        result = left.stringValue().compare(right.stringValue())
     }
+
     if (order == "descending") {
-        match (cmp) {
-            case Ordering.LT => return Ordering.GT
-            case Ordering.GT => return Ordering.LT
-            case _ => return cmp
+        if (result == Ordering.LT) {
+            result = Ordering.GT
+        } else if (result == Ordering.GT) {
+            result = Ordering.LT
         }
-    } else {
-        return cmp
     }
+    return result
 }
 
 private class XsltSortSpec {
@@ -155,6 +141,9 @@ private class XsltSortSpec {
 
 /**
  * 执行一条已分析模板的内容。
+ *
+ * 递归顺序、变量作用域、模板栈和结果树修改由这组顶层函数手写；
+ * 上面的 AI 函数只负责无副作用的局部计算。
  */
 
 /** 同一组兄弟节点共享一个克隆作用域，保留声明顺序。 */
@@ -166,19 +155,18 @@ private func executeXsltChildren(parent: XmlNode, context: XsltContext): Unit {
 }
 
 /** 执行普通结果节点或分派 XSLT 指令。 */
-public func executeXsltNode(node: XmlNode, context: XsltContext): Unit {
-    if (node.nodeType == NodeType.Element) {
-        if (isXsltElement(node)) {
-            executeXsltInstruction(node, context)
-        } else {
-            executeLiteralElement(node, context)
-        }
+func executeXsltNode(node: XmlNode, context: XsltContext): Unit {
+    if (node.nodeType == NodeType.Element && isXsltElement(node)) {
+        executeXsltInstruction(node, context)
+    } else if (node.nodeType == NodeType.Element) {
+        executeLiteralElement(node, context)
     } else if (node.nodeType == NodeType.Text) {
         if (xsltShouldOutputText(node)) {
             appendText(node.nodeValue, context)
         }
     } else if (node.nodeType == NodeType.CDataSection || node.nodeType == NodeType.Comment) {
-        // 普通 CDATA 和注释不直接复制；xsl:text 与 xsl:comment 由专用指令处理。
+        // 上游的 pass-through 不复制样式表中的普通 CDATA 或注释；
+        // xsl:text 和 xsl:comment 分别由专用指令处理。
         ()
     } else {
         executeXsltChildren(node, context)
@@ -231,7 +219,7 @@ private func executeXsltInstruction(node: XmlNode, context: XsltContext): Unit {
 }
 
 /** 引擎、apply-templates 和 call-template 共用的模板进入点。 */
-public func executeXsltTemplate(
+func executeXsltTemplate(
     template: XsltTemplateRule,
     context: XsltContext,
     mode!: ?String = None,
@@ -297,10 +285,7 @@ private func executeIf(node: XmlNode, context: XsltContext): Unit {
 private func executeChoose(node: XmlNode, context: XsltContext): Unit {
     var otherwiseNode: ?XmlNode = None
     for (child in node.childNodes) {
-        if (child.nodeType != NodeType.Element) {
-            continue
-        }
-        if (!isXsltElement(child)) {
+        if (child.nodeType != NodeType.Element || !isXsltElement(child)) {
             continue
         }
         if (child.localName == "when") {
@@ -345,7 +330,7 @@ private func executeApplyTemplates(node: XmlNode, context: XsltContext): Unit {
             }
         } else if (current.nodeType == NodeType.CDataSection) {
             appendText(current.nodeValue, selectedContext)
-        } else if (current.nodeType != NodeType.Text) {
+        } else {
             let templates = resolveApplyTemplates(
                 current,
                 mode,
@@ -369,10 +354,8 @@ private func executeCallTemplate(node: XmlNode, context: XsltContext): Unit {
     let name = requiredAttribute(node, "name")
     let callContext = context.cloneScope()
     for (child in node.childNodes) {
-        if (child.nodeType == NodeType.Element) {
-            if (isXsltElement(child) && child.localName == "with-param") {
-                executeBinding(child, callContext, false, true)
-            }
+        if (child.nodeType == NodeType.Element && isXsltElement(child) && child.localName == "with-param") {
+            executeBinding(child, callContext, false, true)
         }
     }
     match (resolveNamedTemplate(name, context.stylesheet)) {
@@ -428,10 +411,8 @@ private func executeForEach(node: XmlNode, context: XsltContext): Unit {
 
 private func executeForEachChildren(node: XmlNode, context: XsltContext): Unit {
     for (child in node.childNodes) {
-        if (child.nodeType == NodeType.Element) {
-            if (isXsltElement(child) && child.localName == "sort") {
-                continue
-            }
+        if (child.nodeType == NodeType.Element && isXsltElement(child) && child.localName == "sort") {
+            continue
         }
         executeXsltNode(child, context)
     }
@@ -493,19 +474,17 @@ private func sortSelectedNodes(
 ): Array<XmlNode> {
     let specs = ArrayList<XsltSortSpec>()
     for (child in instruction.childNodes) {
-        if (child.nodeType == NodeType.Element) {
-            if (isXsltElement(child) && child.localName == "sort") {
-                let expression = parseRequiredExpression(child, "select")
-                let dataType = match (nonEmptyAttribute(child, "data-type")) {
-                    case Some(value) => value
-                    case None => "text"
-                }
-                let order = match (nonEmptyAttribute(child, "order")) {
-                    case Some(value) => value
-                    case None => "ascending"
-                }
-                specs.add(XsltSortSpec(expression, dataType, order))
+        if (child.nodeType == NodeType.Element && isXsltElement(child) && child.localName == "sort") {
+            let expression = parseRequiredExpression(child, "select")
+            let dataType = match (nonEmptyAttribute(child, "data-type")) {
+                case Some(value) => value
+                case None => "text"
             }
+            let order = match (nonEmptyAttribute(child, "order")) {
+                case Some(value) => value
+                case None => "ascending"
+            }
+            specs.add(XsltSortSpec(expression, dataType, order))
         }
     }
     if (specs.isEmpty() || nodes.size < 2) {

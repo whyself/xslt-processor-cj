@@ -1,6 +1,7 @@
 package xslt_processor.xml
 
 import std.collection.*
+
 /**
  * XML/HTML 序列化配置。
  *
@@ -18,7 +19,7 @@ public open class XmlSerializerOptions {
     public var selfCloseEmptyElements: Bool = true
     public var escapeTextContent: Bool = true
     public var resolveCData: Bool = true
-    public let cdataSectionElements: ArrayList<String> = ArrayList<String>()
+    public let cdataSectionElements = ArrayList<String>()
 
     public init() {}
 }
@@ -29,20 +30,21 @@ public func serializeXmlAttribute(attribute: XmlNode): String {
 
 public func serializeText(node: XmlNode): String {
     match (node.nodeType) {
-        case NodeType.Text | NodeType.CDataSection => return node.nodeValue
+        case NodeType.Text | NodeType.CDataSection =>
+            return node.nodeValue
         case NodeType.Document | NodeType.DocumentFragment | NodeType.Element =>
             var result = ""
             for (child in node.childNodes) {
                 result = result + serializeText(child)
             }
             return result
-        case _ => return ""
+        case _ =>
+            return ""
     }
 }
 
 public func serializeMarkupNode(node: XmlNode, options: XmlSerializerOptions, html: Bool, depth: Int64): String {
-    let voidSet = ["area", "base", "basefont", "br", "col", "embed", "frame", "hr", "img", "input", "isindex", "link",
-        "meta", "param", "source", "track", "wbr"]
+    let voidSet = ["area","base","basefont","br","col","embed","frame","hr","img","input","isindex","link","meta","param","source","track","wbr"]
 
     func indent(level: Int64): String {
         var s = ""
@@ -110,8 +112,6 @@ public func serializeMarkupNode(node: XmlNode, options: XmlSerializerOptions, ht
             if (html) {
                 if (voidSet.contains(node.nodeName)) {
                     return "<" + node.nodeName + attrStr + ">"
-                } else if (options.selfCloseEmptyElements) {
-                    return "<" + node.nodeName + attrStr + "/>"
                 } else {
                     return "<" + node.nodeName + attrStr + "></" + node.nodeName + ">"
                 }
@@ -180,100 +180,82 @@ public func serializeMarkupNode(node: XmlNode, options: XmlSerializerOptions, ht
 }
 
 public func serializeXml(node: XmlNode, options: XmlSerializerOptions): String {
-    var parts = ArrayList<String>()
-
-    if (!options.omitXmlDeclaration) {
-        var decl = "<?xml version=\"" + options.version + "\" encoding=\"" + options.encoding + "\""
-        match (options.standalone) {
-            case Some(sa) => decl = decl + " standalone=\"" + (if (sa) {
-                "yes"
-            } else {
-                "no"
-            }) + "\""
-            case None => ()
-        }
-        decl = decl + "?>"
-        parts.add(decl)
-    }
-
-    var hasDocType = false
-    if (node.nodeType == NodeType.DocumentType) {
-        hasDocType = true
-    } else if (node.nodeType == NodeType.Document || node.nodeType == NodeType.DocumentFragment) {
+    func hasDocumentType(node: XmlNode): Bool {
         for (child in node.childNodes) {
             if (child.nodeType == NodeType.DocumentType) {
-                hasDocType = true
-                break
+                return true
             }
         }
+        false
     }
 
-    if (!hasDocType && (options.doctypeSystem != None || options.doctypePublic != None)) {
-        var rootName: String = ""
+    func getRootElementName(node: XmlNode): String {
         if (node.nodeType == NodeType.Element) {
-            rootName = node.nodeName
-        } else if (node.nodeType == NodeType.Document || node.nodeType == NodeType.DocumentFragment) {
-            for (child in node.childNodes) {
-                if (child.nodeType == NodeType.Element) {
-                    rootName = child.nodeName
-                    break
-                }
+            return node.nodeName
+        }
+        for (child in node.childNodes) {
+            if (child.nodeType == NodeType.Element) {
+                return child.nodeName
             }
         }
+        ""
+    }
 
-        if (!rootName.isEmpty()) {
-            var doctype = "<!DOCTYPE " + rootName
-            if (options.doctypePublic != None && options.doctypeSystem != None) {
-                match (options.doctypePublic) {
-                    case Some(pub) => match (options.doctypeSystem) {
-                        case Some(sys) => doctype = doctype + " PUBLIC \"" + pub + "\" \"" + sys + "\""
-                        case None => ()
-                    }
-                    case None => ()
-                }
-            } else if (options.doctypeSystem != None) {
-                match (options.doctypeSystem) {
-                    case Some(sys) => doctype = doctype + " SYSTEM \"" + sys + "\""
-                    case None => ()
-                }
-            } else if (options.doctypePublic != None) {
-                match (options.doctypePublic) {
-                    case Some(pub) => doctype = doctype + " PUBLIC \"" + pub + "\""
-                    case None => ()
-                }
-            }
-            doctype = doctype + ">"
-            parts.add(doctype)
+    var result = ""
+    if (!options.omitXmlDeclaration) {
+        result += "<?xml version=\"${options.version}\" encoding=\"${options.encoding}\""
+        match (options.standalone) {
+            case Some(true) => result += " standalone=\"yes\""
+            case Some(false) => result += " standalone=\"no\""
+            case None => ()
         }
-    }
-
-    let content = serializeMarkupNode(node, options, false, 0)
-    parts.add(content)
-
-    if (parts.size == 0) {
-        return ""
-    }
-    var sb = parts[0]
-    for (i in 1..parts.size) {
+        result += "?>"
         if (options.indent) {
-            sb = sb + "\n" + parts[i]
-        } else {
-            sb = sb + parts[i]
+            result += "\n"
         }
     }
-    sb
+
+    let hasDoctype = hasDocumentType(node)
+    if (!hasDoctype && (options.doctypeSystem != None || options.doctypePublic != None)) {
+        let rootName = getRootElementName(node)
+        var doctype = "<!DOCTYPE ${rootName}"
+        match (options.doctypePublic) {
+            case Some(publicId) =>
+                match (options.doctypeSystem) {
+                    case Some(systemId) =>
+                        doctype += " PUBLIC \"${publicId}\" \"${systemId}\""
+                    case None =>
+                        doctype += " PUBLIC \"${publicId}\""
+                }
+            case None =>
+                match (options.doctypeSystem) {
+                    case Some(systemId) =>
+                        doctype += " SYSTEM \"${systemId}\""
+                    case None => ()
+                }
+        }
+        doctype += ">"
+        result += doctype
+        if (options.indent) {
+            result += "\n"
+        }
+    }
+
+    result += serializeMarkupNode(node, options, false, 0)
+    result
 }
 
 public func serializeHtml(node: XmlNode, options: XmlSerializerOptions): String {
-    var result = serializeMarkupNode(node, options, true, 0)
-    var hasDocType = false
+    let content = serializeMarkupNode(node, options, true, 0)
+    let hasDoctype = options.doctypeSystem.isSome() || options.doctypePublic.isSome()
+    var hasDocumentType = false
     for (child in node.childNodes) {
         if (child.nodeType == NodeType.DocumentType) {
-            hasDocType = true
+            hasDocumentType = true
             break
         }
     }
-    if (!hasDocType && (options.doctypePublic != None || options.doctypeSystem != None)) {
+    if (hasDoctype && !hasDocumentType) {
         var rootName = "html"
         for (child in node.childNodes) {
             if (child.nodeType == NodeType.Element) {
@@ -281,27 +263,27 @@ public func serializeHtml(node: XmlNode, options: XmlSerializerOptions): String 
                 break
             }
         }
-        var doctypeStr = "<!DOCTYPE " + rootName
+        var doctype = "<!DOCTYPE ${rootName}"
         match (options.doctypePublic) {
-            case Some(pub) =>
-                doctypeStr += " PUBLIC \"" + pub + "\""
+            case Some(publicId) =>
+                doctype += " PUBLIC \"${publicId}\""
                 match (options.doctypeSystem) {
-                    case Some(sys) => doctypeStr += " \"" + sys + "\""
+                    case Some(systemId) => doctype += " \"${systemId}\""
                     case None => ()
                 }
-            case None => match (options.doctypeSystem) {
-                case Some(sys) => doctypeStr += " SYSTEM \"" + sys + "\""
-                case None => ()
-            }
+            case None =>
+                match (options.doctypeSystem) {
+                    case Some(systemId) => doctype += " SYSTEM \"${systemId}\""
+                    case None => ()
+                }
         }
-        doctypeStr += ">"
+        doctype += ">"
         if (options.indent) {
-            result = doctypeStr + "\n" + result
-        } else {
-            result = doctypeStr + result
+            return doctype + "\n" + content
         }
+        return doctype + content
     }
-    result
+    content
 }
 
 /** 对外集中提供 XML、HTML 和纯文本三种输出方式。 */

@@ -4,8 +4,9 @@ import std.collection.*
 import std.regex.*
 import std.unicode.*
 import xslt_processor.xml.*
-/** 执行 ends-with() 与 matches()。 */
-public func xpathCallRegexFunction(name: String, arguments: Array<XPathValue>, context: ExprContext): XPathValue { // cjlint-ignore !G.FUN.02 shared dispatcher signature
+
+/** 执行 3.3.1 的 ends-with() 与 matches()。 */
+public func xpathCallRegexFunction(name: String, arguments: Array<XPathValue>, context: ExprContext): XPathValue {
     if (name == "ends-with") {
         if (arguments.size != 2) {
             throw IllegalArgumentException("Invalid arguments for XPath function " + name + ".")
@@ -47,7 +48,7 @@ public func xpathCallRegexFunction(name: String, arguments: Array<XPathValue>, c
     }
 }
 
-/** 执行 XSLT 2.0 字符串函数。 */
+/** 执行 3.3.1 的 XSLT 2.0 字符串函数。 */
 public func xpathCallXslt20StringFunction(name: String, arguments: Array<XPathValue>, context: ExprContext): XPathValue {
     if (context.xsltVersion != "2.0" && context.xsltVersion != "3.0") {
         throw IllegalArgumentException("XPath function ${name} requires XSLT 2.0 or 3.0.")
@@ -74,7 +75,7 @@ public func xpathCallXslt20StringFunction(name: String, arguments: Array<XPathVa
     }
 }
 
-/** 执行 JSON 与非标准序列辅助函数。 */
+/** 执行 3.3.1 的 JSON 与非标准序列辅助函数。 */
 public func xpathCallSequenceExtensionFunction(name: String, arguments: Array<XPathValue>, context: ExprContext): XPathValue {
     if (name == "xml-to-json") {
         let argc = arguments.size
@@ -82,7 +83,8 @@ public func xpathCallSequenceExtensionFunction(name: String, arguments: Array<XP
             return XPathValue.StringValue("\"null\"")
         } else if (argc == 1) {
             let input = match (context.currentNode()) {
-                case Some(node) => XPathValue.NodeSetValue([node]).stringValue()
+                case Some(node) =>
+                    XPathValue.NodeSetValue([node]).stringValue()
                 case None => ""
             }
             let runes = input.toRuneArray()
@@ -163,7 +165,7 @@ public func xpathCallSequenceExtensionFunction(name: String, arguments: Array<XP
     }
 }
 
-/** 按函数名分派扩展函数。 */
+/** 扩展函数的手写稳定分派层，不承载算法。 */
 func xpathCallExtensionFunction(
     name: String,
     arguments: Array<XPathValue>,

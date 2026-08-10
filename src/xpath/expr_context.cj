@@ -150,10 +150,11 @@ public class ExprContext {
     public func getVariable(name: String): ?XPathValue {
         match (variables.get(name)) {
             case Some(value) => Some(value)
-            case None => match (parent) {
-                case Some(outer) => outer.getVariable(name)
-                case None => None
-            }
+            case None =>
+                match (parent) {
+                    case Some(outer) => outer.getVariable(name)
+                    case None => None
+                }
         }
     }
 
@@ -165,10 +166,11 @@ public class ExprContext {
     public func resolveNamespace(prefix: String): ?String {
         match (namespaces.get(prefix)) {
             case Some(uri) => Some(uri)
-            case None => match (parent) {
-                case Some(outer) => outer.resolveNamespace(prefix)
-                case None => None
-            }
+            case None =>
+                match (parent) {
+                    case Some(outer) => outer.resolveNamespace(prefix)
+                    case None => None
+                }
         }
     }
 
@@ -190,10 +192,11 @@ public class ExprContext {
     public func lookupKey(name: String, value: String): Array<XmlNode> {
         match (keys.get(name)) {
             case Some(index) => index.lookup(value)
-            case None => match (parent) {
-                case Some(outer) => outer.lookupKey(name, value)
-                case None => []
-            }
+            case None =>
+                match (parent) {
+                    case Some(outer) => outer.lookupKey(name, value)
+                    case None => []
+                }
         }
     }
 

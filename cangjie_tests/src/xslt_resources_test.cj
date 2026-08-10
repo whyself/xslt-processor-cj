@@ -1,4 +1,6 @@
-package xslt_processor
+package xslt_processor_tests
+
+import xslt_processor.*
 
 private let TEST_HEAD_XSL = ##"<xsl:stylesheet version="2.0"
     xmlns:xsl="http://www.w3.org/1999/XSL/Transform"

@@ -106,12 +106,12 @@ let output = processXsltWithResources(
 
 ```bash
 cjpm build
-cjpm test --no-progress
+(cd cangjie_tests && cjpm test --no-progress)
 ```
 
-测试源码按 CJPM 约定使用 `*_test.cj` 后缀并与被测包放在同一源码目录；
-`testdata/` 保存测试运行时读取的 XSLT 文件。当前共 98 项测试：90 项通过、
-8 项跳过、0 项失败。
+测试模块位于 `cangjie_tests/`，通过路径依赖使用本库公开 API；测试源码按 CJPM
+约定使用 `*_test.cj` 后缀，夹具位于 `cangjie_tests/testdata/`。测试严格保留本地
+TypeScript 上游 v3.3.1 的 88 项：80 项通过、8 项跳过、0 项失败。
 
 ## License
 

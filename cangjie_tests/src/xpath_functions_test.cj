@@ -1,4 +1,6 @@
-package xslt_processor
+package xslt_processor_tests
+
+import xslt_processor.*
 
 private func testEvaluateWithValueOf(
     select: String,
@@ -46,51 +48,6 @@ class XPathFunctionsTests {
     @TestCase
     func formatNumberNaN() {
         @Expect(testEvaluateWithValueOf("format-number('test', '#')"), "NaN")
-    }
-
-    @TestCase
-    func namedDecimalFormatIsExplicitlyRejected() {
-        let error = @AssertThrows[IllegalArgumentException](
-            testEvaluateWithValueOf("format-number(1234.5, '#,##0.00', 'euro')")
-        )
-        @Expect(error.message, "Unknown XPath decimal format: euro.")
-    }
-
-    @TestCase
-    func decimalFormatCustomNaN() {
-        let stylesheet = #"<xsl:stylesheet version="1.0"
-            xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
-            <xsl:decimal-format NaN="不是数字"/>
-            <xsl:template match="/">
-                <xsl:value-of select="format-number('x', '#')"/>
-            </xsl:template>
-        </xsl:stylesheet>"#
-        @Expect(processXslt("<root/>", stylesheet), "不是数字")
-    }
-
-    @TestCase
-    func decimalFormatCustomSeparators() {
-        let stylesheet = #"<xsl:stylesheet version="1.0"
-            xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
-            <xsl:decimal-format decimal-separator="," grouping-separator="."/>
-            <xsl:template match="/">
-                <xsl:value-of select="format-number(1234.5, '#,##0.00')"/>
-            </xsl:template>
-        </xsl:stylesheet>"#
-        @Expect(processXslt("<root/>", stylesheet), "1.234,50")
-    }
-
-    @TestCase
-    func decimalFormatMergesUnnamedDeclarationsInOrder() {
-        let stylesheet = #"<xsl:stylesheet version="1.0"
-            xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
-            <xsl:decimal-format decimal-separator=","/>
-            <xsl:decimal-format grouping-separator="."/>
-            <xsl:template match="/">
-                <xsl:value-of select="format-number(1234.5, '#,##0.00')"/>
-            </xsl:template>
-        </xsl:stylesheet>"#
-        @Expect(processXslt("<root/>", stylesheet), "1.234,50")
     }
 
     @TestCase

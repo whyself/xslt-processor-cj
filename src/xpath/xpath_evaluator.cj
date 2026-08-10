@@ -392,7 +392,11 @@ public func evaluateXPath(expression: XPathExpression, context: ExprContext): XP
         case LocationPath(absolute, steps) =>
             xpathEvaluateLocationPath(absolute, steps, context, evaluateXPath)
         case Filter(base, predicates) =>
-            let baseValue = evaluateXPath(base, context)
+            // FilterExpr in the upstream evaluator always materializes its base set.
+            // A positional predicate cannot be evaluated correctly from a truncated set.
+            let baseContext = context.clone()
+            baseContext.returnOnFirstMatch = false
+            let baseValue = evaluateXPath(base, baseContext)
             match (baseValue) {
                 case NodeSetValue(nodes) =>
                     let filteredNodes = xpathApplyPredicates(nodes, predicates, context, evaluateXPath)
@@ -408,10 +412,28 @@ public func evaluateXPath(expression: XPathExpression, context: ExprContext): XP
                         case NodeSetValue(rightNodes) =>
                             let merged = ArrayList<XmlNode>()
                             for (node in leftNodes) {
-                                merged.add(node)
+                                var exists = false
+                                for (current in merged) {
+                                    if (current.id == node.id) {
+                                        exists = true
+                                        break
+                                    }
+                                }
+                                if (!exists) {
+                                    merged.add(node)
+                                }
                             }
                             for (node in rightNodes) {
-                                merged.add(node)
+                                var exists = false
+                                for (current in merged) {
+                                    if (current.id == node.id) {
+                                        exists = true
+                                        break
+                                    }
+                                }
+                                if (!exists) {
+                                    merged.add(node)
+                                }
                             }
                             XPathValue.NodeSetValue(merged.toArray())
                         case _ => throw IllegalArgumentException("XPath expression did not return a node set.")
@@ -428,6 +450,9 @@ public func evaluateXPath(expression: XPathExpression, context: ExprContext): XP
                         let rightValue = evaluateXPath(right, childContext)
                         match (rightValue) {
                             case NodeSetValue(rightNodes) =>
+                                if (context.returnOnFirstMatch && rightNodes.size > 0) {
+                                    return XPathValue.NodeSetValue(rightNodes)
+                                }
                                 for (rightNode in rightNodes) {
                                     merged.add(rightNode)
                                 }

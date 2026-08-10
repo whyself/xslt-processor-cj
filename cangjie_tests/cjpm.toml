@@ -1,0 +1,11 @@
+[package]
+  cjc-version = "1.1.0"
+  name = "xslt_processor_tests"
+  organization = ""
+  description = "Upstream compatibility tests for xslt_processor"
+  version = "0.1.0"
+  output-type = "static"
+  compile-option = "-Woff unused"
+
+[dependencies]
+  xslt_processor = { path = ".." }

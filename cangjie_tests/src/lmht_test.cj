@@ -1,6 +1,7 @@
-package xslt_processor
+package xslt_processor_tests
 
 import std.fs.*
+import xslt_processor.*
 
 private func testReadLmhtFixture(name: String): String {
     String.fromUtf8(File.readFrom("testdata/lmht/${name}"))

@@ -4,6 +4,7 @@ examples/
 cov_output/
 *.gcda
 *.gcno
+*.cj.macrocall
 .DS_Store
 .idea/
 .vscode/

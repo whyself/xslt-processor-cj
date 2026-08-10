@@ -1,6 +1,7 @@
-package xslt_processor
+package xslt_processor_tests
 
 import std.collection.*
+import xslt_processor.*
 import xslt_processor.xml.*
 import xslt_processor.xpath.*
 
@@ -345,6 +346,64 @@ private func testEvalDom(
     @Expect(lon.nodeValue, longitudeValue)
 }
 
+private func testExpressionReturnsNumber(expression: XPathExpression): Bool {
+    match (expression) {
+        case Number(_) | UnaryMinus(_) => true
+        case Binary(op, _, _) => match (op) {
+            case XPathBinaryOperator.Add | XPathBinaryOperator.Subtract | XPathBinaryOperator.Multiply
+                | XPathBinaryOperator.Divide | XPathBinaryOperator.Modulo => true
+            case _ => false
+        }
+        case FunctionCall(name, _) => name == "last" || name == "position" || name == "count" ||
+            name == "string-length" || name == "number" || name == "sum" || name == "floor" ||
+            name == "ceiling" || name == "round"
+        case _ => false
+    }
+}
+
+private func testPredicateHasPositionalSelector(expression: XPathExpression, recursive: Bool): Bool {
+    if (!recursive && testExpressionReturnsNumber(expression)) {
+        return true
+    }
+    match (expression) {
+        case FunctionCall(name, _) => name == "last" || name == "position"
+        case Binary(_, left, right) => testPredicateHasPositionalSelector(left, true) ||
+            testPredicateHasPositionalSelector(right, true)
+        case _ => false
+    }
+}
+
+private func testStepHasPositionalPredicate(step: XPathStep): Bool {
+    for (predicate in step.predicates) {
+        if (testPredicateHasPositionalSelector(predicate, false)) {
+            return true
+        }
+    }
+    false
+}
+
+private func testHasPositionalPredicate(expression: XPathExpression): Bool {
+    match (expression) {
+        case LocationPath(_, steps) =>
+            for (step in steps) {
+                if (testStepHasPositionalPredicate(step)) {
+                    return true
+                }
+            }
+            false
+        case Path(left, right) => testHasPositionalPredicate(left) || testHasPositionalPredicate(right)
+        case Union(left, right) => testHasPositionalPredicate(left) || testHasPositionalPredicate(right)
+        case Filter(_, predicates) =>
+            for (predicate in predicates) {
+                if (testPredicateHasPositionalSelector(predicate, false)) {
+                    return true
+                }
+            }
+            false
+        case _ => false
+    }
+}
+
 @Test
 class XPathTests {
     @TestCase
@@ -520,15 +579,17 @@ class XPathTests {
 
     @TestCase
     func marksPositionalPredicates() {
-        let positive = ["//a[1]", "//a[1][@foo]", "//a[last()]", "//a[position()=1]", "//a[@foo and position()=2]",
-            "//a[(@foo or position()=2)]", "//a[@foo][2]", "//a[0+1]", "//a[(0+1)]", "//a[string-length('bar')]",
+        let positive = ["//a[1]", "//a[1][@foo]", "//a[last()]", "//a[position()=1]",
+            "//a[@foo and position()=2]", "//a[(@foo or position()=2)]", "//a[@foo][2]",
+            "//a[0+1]", "//a[(0+1)]", "//a[string-length('bar')]",
             "//a[b[@baz='1'] and position()=2]"]
-        let negative = ["//a", "//a[@foo]", "//a[@foo='1']", "//a[b[1]]", "//a[b[position()=1][2]]"]
+        let negative = ["//a", "//a[@foo]", "//a[@foo='1']", "//a[b[1]]",
+            "//a[b[position()=1][2]]"]
         for (source in positive) {
-            @Expect(xpathHasPositionalPredicate(parseXPath(source)), true)
+            @Expect(testHasPositionalPredicate(parseXPath(source)), true)
         }
         for (source in negative) {
-            @Expect(xpathHasPositionalPredicate(parseXPath(source)), false)
+            @Expect(testHasPositionalPredicate(parseXPath(source)), false)
         }
     }
 

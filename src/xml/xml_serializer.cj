@@ -112,6 +112,8 @@ public func serializeMarkupNode(node: XmlNode, options: XmlSerializerOptions, ht
             if (html) {
                 if (voidSet.contains(node.nodeName)) {
                     return "<" + node.nodeName + attrStr + ">"
+                } else if (options.selfCloseEmptyElements) {
+                    return "<" + node.nodeName + attrStr + "/>"
                 } else {
                     return "<" + node.nodeName + attrStr + "></" + node.nodeName + ">"
                 }

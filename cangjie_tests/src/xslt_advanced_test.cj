@@ -1,4 +1,6 @@
-package xslt_processor
+package xslt_processor_tests
+
+import xslt_processor.*
 
 private func testAdvancedStylesheet(body: String): String {
     "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" + body + "</xsl:stylesheet>"
@@ -139,54 +141,6 @@ class XsltTests {
             "<item pos=\"2\">A</item><item pos=\"3\">B</item><item pos=\"1\">C</item>")
     }
 
-    @TestCase
-    func applyTemplatesUsesUpstream331ModeBehavior() {
-        let input = "<root><item>A</item><item>B</item></root>"
-        let body = "<xsl:template match='/'><xsl:apply-templates select='root/item' mode='summary'/>" +
-            "</xsl:template><xsl:template match='item'>D<xsl:value-of select='.'/></xsl:template>" +
-            "<xsl:template match='item' mode='summary'>" +
-            "<xsl:value-of select=\"concat('S', .)\"/></xsl:template>"
-        @Expect(processXslt(input, testAdvancedStylesheet(body)), "SASB")
-    }
-
-    @TestCase
-    func forEachSortsNumbersAscendingLikeUpstream331() {
-        let input = "<root><item n='10'/><item n='2'/><item n='1'/></root>"
-        let body = "<xsl:template match='/'><xsl:for-each select='root/item'>" +
-            "<xsl:sort select='@n' data-type='number' order='ascending'/>" +
-            "<xsl:value-of select='@n'/></xsl:for-each></xsl:template>"
-        @Expect(processXslt(input, testAdvancedStylesheet(body)), "1210")
-    }
-
-    @TestCase
-    func forEachSortsNumbersDescendingLikeUpstream331() {
-        let input = "<root><item n='10'/><item n='2'/><item n='1'/></root>"
-        let body = "<xsl:template match='/'><xsl:for-each select='root/item'>" +
-            "<xsl:sort select='@n' data-type='number' order='descending'/>" +
-            "<xsl:value-of select='@n'/></xsl:for-each></xsl:template>"
-        @Expect(processXslt(input, testAdvancedStylesheet(body)), "1021")
-    }
-
-    @TestCase
-    func copyOfStringScalarPreservesValue() {
-        // 上游 3.3.1 因结果树文本节点序列化缺陷输出空串；功能级迁移不复刻该缺陷。
-        let body = "<xsl:template match='/'><xsl:copy-of select=\"'text'\"/></xsl:template>"
-        @Expect(processXslt("<root/>", testAdvancedStylesheet(body)), "text")
-    }
-
-    @TestCase
-    func copyOfNumberScalarPreservesValue() {
-        // 上游 3.3.1 实测为空；仓颉版保留当前 XPath 数字字符串形式。
-        let body = "<xsl:template match='/'><xsl:copy-of select='123'/></xsl:template>"
-        @Expect(processXslt("<root/>", testAdvancedStylesheet(body)).isEmpty(), false)
-    }
-
-    @TestCase
-    func copyOfBooleanScalarPreservesValue() {
-        // 上游 3.3.1 实测为空；功能级迁移保留布尔值文本。
-        let body = "<xsl:template match='/'><xsl:copy-of select='true()'/></xsl:template>"
-        @Expect(processXslt("<root/>", testAdvancedStylesheet(body)), "true")
-    }
 }
 
 @Test

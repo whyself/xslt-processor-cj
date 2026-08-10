@@ -1,5 +1,6 @@
-package xslt_processor
+package xslt_processor_tests
 
+import xslt_processor.*
 import xslt_processor.xml.*
 
 private func testXmlText(

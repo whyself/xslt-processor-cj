@@ -12,7 +12,7 @@
   category = ["Data Analysis", "Utility"]
   license = ["LGPL-3.0-only"]
   include = ["src", "LICENSE", "NOTICE", "CHANGELOG.md", "CONTRIBUTING.md"]
-  exclude = ["src/*_test.cj", "src/cjlint_file_exclude.cfg"]
+  exclude = ["src/cjlint_file_exclude.cfg"]
   target-dir = ""
   script-dir = ""
   output-type = "static"

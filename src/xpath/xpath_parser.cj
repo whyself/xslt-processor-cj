@@ -625,7 +625,9 @@ public func parseXPathTokens(tokens: Array<XPathToken>): XPathExpression {
                 let step = XPathStep(XPathAxis.DescendantOrSelf, XPathNodeTest.AnyNode)
                 steps.add(step)
             }
-            if (absolute && steps.size == 0 && (currentToken().tokenType == XPathTokenType.End || currentToken().text == "|" || getPrecedence(currentToken()) >= 0)) {
+            if (absolute && steps.size == 0 && (currentToken().tokenType == XPathTokenType.End ||
+                (currentToken().tokenType == XPathTokenType.Symbol && (currentToken().text == ")" ||
+                currentToken().text == "]" || currentToken().text == "," || currentToken().text == "|")))) {
                 return XPathExpression.LocationPath(true, steps.toArray())
             }
             if (steps.size == 0 && !absolute) {
@@ -713,7 +715,10 @@ public func parseXPathTokens(tokens: Array<XPathToken>): XPathExpression {
                 return parseLocationPath()
             }
             if (token.tokenType == XPathTokenType.Name) {
-                if (index + 1 < tokens.size && tokens[index + 1].tokenType == XPathTokenType.Symbol && tokens[index + 1].text == "(") {
+                let isNodeTest = token.text == "node" || token.text == "text" || token.text == "comment" ||
+                    token.text == "processing-instruction"
+                if (!isNodeTest && index + 1 < tokens.size && tokens[index + 1].tokenType == XPathTokenType.Symbol &&
+                    tokens[index + 1].text == "(") {
                     let functionName = token.text
                     advance()
                     advance()

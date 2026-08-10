@@ -5,8 +5,9 @@ import xslt_processor.xpath.*
 import xslt_processor.xslt.*
 
 private func serializeXsltResult(document: XmlDocument, stylesheet: Stylesheet): String {
-    // 3.3.1 的 xsltProcess 使用 xmlTransformedText，始终不写 XML 声明。
+    // 3.3.1 的 xsltProcess 使用 xmlTransformedText：不写 XML 声明，也不格式化缩进。
     stylesheet.output.omitXmlDeclaration = true
+    stylesheet.output.indent = false
     let serializer = XmlSerializer(options: stylesheet.output)
     match (stylesheet.output.method) {
         case StylesheetOutputMethod.Xml => serializer.xml(document)

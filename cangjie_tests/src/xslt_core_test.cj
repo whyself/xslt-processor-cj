@@ -1,5 +1,6 @@
-package xslt_processor
+package xslt_processor_tests
 
+import xslt_processor.*
 import xslt_processor.xpath.*
 
 private let TEST_XSL_NAMESPACE = "xmlns:xsl='http://www.w3.org/1999/XSL/Transform'"

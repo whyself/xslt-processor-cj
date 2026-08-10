@@ -373,6 +373,9 @@ public func xpathCallStringFunction(name: String, arguments: Array<XPathValue>, 
             return StringValue("")
         }
         let round = { val: Float64 =>
+            if (val.isInf()) {
+                return val
+            }
             let adj = val + 0.5
             let intPart = Int64(adj)
             if (adj >= 0.0) {
@@ -404,16 +407,23 @@ public func xpathCallStringFunction(name: String, arguments: Array<XPathValue>, 
         if (start > Float64(total + 1)) {
             return StringValue("")
         }
+        if (start.isInf()) {
+            return StringValue("")
+        }
         var startIdx = Int64(start) - 1
         var endIdx: Int64
         if (hasLength) {
             if (length < 0.0) {
                 return StringValue("")
             }
-            let len = Int64(length)
-            endIdx = startIdx + len
-            if (endIdx > total) {
+            if (length.isInf()) {
                 endIdx = total
+            } else {
+                let len = Int64(length)
+                endIdx = startIdx + len
+                if (endIdx > total) {
+                    endIdx = total
+                }
             }
         } else {
             endIdx = total
